@@ -1,7 +1,7 @@
 # Baron Reservation Toolkit (BRT)
 
 **Project specification pack · v1.2 · 28/11/2026**  
-**Trạng thái (30/11/2026):** SPEC-01 implementation và acceptance hoàn tất; TEST-01 T01-01–T01-07 PASS (T01-07 là scoped review); SPEC-02–13 chưa triển khai; chưa benchmark hoặc deploy.  
+**Trạng thái (30/11/2026):** SPEC-01 implementation và acceptance hoàn tất; SPEC-02 schema/migration đã triển khai, automated checks trong môi trường PostgreSQL cô lập đạt, nhưng các gate cần business source được owner duyệt còn BLOCKED; xem [TEST-02](tests/TEST-02-database.md). SPEC-03–13 chưa triển khai; chưa benchmark hoặc deploy.
 **Cập nhật 30/11/2026:** Áp dụng chính sách cấm mock business data trên toàn bộ project; xem [quy tắc dữ liệu toàn dự án](#no-mock-business-data) và [evidence cập nhật](../docs/execution/no-mock-business-data-2026-11-30.md).
 **Ngôn ngữ:** tài liệu tiếng Việt; code, identifiers và commit message nên dùng tiếng Anh.
 

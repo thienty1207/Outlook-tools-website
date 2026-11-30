@@ -18,8 +18,9 @@
     "typecheck": "tsc --noEmit && bun run --filter @brt/web check",
     "lint": "eslint .",
     "test": "bun run test:unit && bun run test:integration && bun run test:e2e",
-    "test:unit": "bun test tests/unit",
+    "test:unit": "bun test tests/unit packages/db/tests/schema-source.test.ts",
     "test:integration": "bun run --filter @brt/web build && bun test tests/integration",
+    "test:database": "bun test packages/db/tests/schema-migration.test.ts",
     "test:e2e": "bun run build && bun test tests/e2e/foundation.test.ts && bunx --bun playwright test",
     "db:migrate": "bun run --filter @brt/db migrate"
   },

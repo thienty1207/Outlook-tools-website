@@ -70,7 +70,9 @@ bun run build
 bun run start
 ```
 
-Set `DATABASE_URL` to a local or isolated test PostgreSQL instance before starting the API. Startup fails safely if it is absent. `HOST` defaults to loopback; do not set it to `0.0.0.0` for this local workflow. Production credentials, public routing, and deployment are outside SPEC-01.
+Set `DATABASE_URL` to the application role on a local or isolated PostgreSQL instance before starting the API. Startup fails safely if it is absent. `HOST` defaults to loopback; do not set it to `0.0.0.0` for this local workflow. Production credentials, public routing, and deployment are outside SPEC-01/02.
+
+Apply schema migrations as a separate one-off step using the migration role. Set both `DATABASE_URL` (application role) and `MIGRATION_DATABASE_URL` (migration role) for the same database, then run `bun run db:migrate`. The command rejects identical roles, a superuser, or an application role with database/schema `CREATE` privileges. Never run migrations against production as part of app startup.
 
 ## Commands
 
@@ -82,9 +84,10 @@ Set `DATABASE_URL` to a local or isolated test PostgreSQL instance before starti
 | `bun run lint` | Lint workspace source |
 | `bun run test:unit` | Run pure unit tests |
 | `bun run test:integration` | Build the real web artifact, then run API and adapter integration tests |
+| `bun run test:database` | Run PostgreSQL migration/schema checks; requires a pristine isolated loopback `_test` database and separate role URLs in `BRT_TEST_DATABASE_URL` and `BRT_TEST_APP_DATABASE_URL` |
 | `bun run test:e2e` | Build and test HTTP routing against the production bundle |
 | `bun run test` | Run unit, integration, and e2e suites |
-| `bun run db:migrate` | Deliberately blocked until SPEC-02 defines migrations; opens no DB connection |
+| `bun run db:migrate` | Apply versioned schema-only migrations using separate application and migration roles |
 
 ## Configuration and data safety
 
@@ -94,4 +97,4 @@ The application is not deployed or publicly served by SPEC-01. Source control ho
 
 ## Current implementation phase
 
-Work is limited to SPEC-01. Database schema/migrations, authentication flows, the 42 business functions, and deployment are not implemented by this phase. See [SPEC-01](BRT_Spec_Pack_v1.2/specs/SPEC-01-foundation.md) and [TEST-01](BRT_Spec_Pack_v1.2/tests/TEST-01-foundation.md).
+SPEC-01 is implemented and accepted; SPEC-02 schema/migrations are implemented with automated PostgreSQL evidence, while source-data-dependent acceptance remains blocked. Authentication flows, the 42 business functions, and deployment are not implemented. See [SPEC-01](BRT_Spec_Pack_v1.2/specs/SPEC-01-foundation.md), [SPEC-02](BRT_Spec_Pack_v1.2/specs/SPEC-02-database.md), and [TEST-02 evidence](BRT_Spec_Pack_v1.2/tests/TEST-02-database.md).
