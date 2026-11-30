@@ -1,0 +1,40 @@
+{
+  "name": "brt-workspace",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "workspaces": [
+    "apps/api",
+    "apps/web",
+    "packages/contracts",
+    "packages/domain",
+    "packages/db"
+  ],
+  "scripts": {
+    "dev": "concurrently --kill-others-on-fail -n api,web -c blue,green \"bun run --filter @brt/api dev\" \"bun run --filter @brt/web dev\"",
+    "build": "bun run --filter @brt/web build && bun run --filter @brt/api build",
+    "start": "TZ=UTC bun run apps/api/dist/index.js",
+    "typecheck": "tsc --noEmit && bun run --filter @brt/web check",
+    "lint": "eslint .",
+    "test": "bun run test:unit && bun run test:integration && bun run test:e2e",
+    "test:unit": "bun test tests/unit",
+    "test:integration": "bun test tests/integration",
+    "test:e2e": "bun run build && bun test tests/e2e/foundation.test.ts && bunx --bun playwright test",
+    "db:migrate": "bun run --filter @brt/db migrate",
+    "db:seed:demo": "bun run --filter @brt/db seed:demo"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.0",
+    "@types/bun": "1.4.5",
+    "@types/node": "24.10.0",
+    "concurrently": "10.0.7",
+    "eslint": "10.16.0",
+    "eslint-plugin-svelte": "3.24.1",
+    "globals": "17.14.0",
+    "svelte-check": "4.7.8",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.74.0"
+  }
+}

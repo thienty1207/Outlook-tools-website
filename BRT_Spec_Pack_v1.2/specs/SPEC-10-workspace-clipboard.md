@@ -1,0 +1,21 @@
+# SPEC-10 — Giao diện nghiệp vụ và clipboard Outlook
+
+**Project:** BRT v1.2 · **Status:** Ready for implementation planning (not implemented)  
+**Dependencies:** 06, 07, 09  
+**Scope:** R10, C15  
+**Test contract:** [TEST-10](../tests/TEST-10-workspace-clipboard.md)
+
+Đọc [README](../README.md) trước. Các quyết định chi tiết trong SPEC là đề xuất kỹ thuật cho agent, không phải chính sách khách sạn đã duyệt. Không tự mở rộng scope hoặc bypass release gates.
+
+**Host baseline (v1.2):** Đọc [README — Host environment inventory](../README.md#3a-host-environment-inventory--source-of-truth). Bootstrap dự kiến đã chuẩn bị tool; kết quả thực tế chưa xác minh. Stack giữ nguyên Svelte 5 + Hono + Bun + PostgreSQL + Drizzle; đọc README 3B về multi-app hosting, không chuyển Rust/Axum. Reuse tool đã kiểm tra, không tự cài lại OS/package hoặc thay đổi quyền/mạng. Ubuntu GNOME và browser local chỉ hỗ trợ dev/E2E; Outlook rich clipboard phải test trên Windows/Outlook mục tiêu. Playwright package/browser chưa được bootstrap; cài phần thiếu sau khi kiểm tra. Secure context localhost/HTTPS.
+
+### UI and clipboard
+- SPA routes `/login`, `/`, `/email`, `/cfm`, `/settings`, `/admin/*`; desktop-first 1366x768, responsive 390px; keyboard focus/labels, clear loading/empty/error states. Dashboard chỉ điều hướng hai chức năng chính, không invent KPI/booking history. Header property/locale rõ, user menu logout. Form + preview 2 panes trên desktop, stack trên mobile. UI dùng Svelte 5/shadcn-svelte/Tailwind, không duplicate state.
+- R10/C15: copy subject riêng và toàn bộ body; Clipboard API `navigator.clipboard.write` với `ClipboardItem` text/html + text/plain, trực tiếp từ click user, secure context HTTPS. Fallback `writeText` (plain) khi browser không hỗ trợ/permission denied, nếu không được thì chọn nội dung thủ công. Hiển thị rõ copy HTML vs plain, chỉ success sau Promise resolve. Không đọc clipboard nền, không lưu clipboard history.
+- HTML output đã sanitize, table đơn giản với inline style allowlist nếu cần Outlook (border/padding/text align, không CSS external); preserve line breaks, UTF-8 Vietnamese, currency. Preview sử dụng safe renderer; editor chỉ cho markup allowlist. Copy disabled nếu missing blocking fields hoặc stale preview.
+- Acceptance Outlook thực tế: classic Outlook Windows và Outlook mới nếu môi trường dùng; paste ở chế độ HTML, kiểm tra bảng, accent, chữ ký, dòng điều khoản. Nếu paste plain hoặc mất table, đánh dấu limitation, không cam kết HTML tương thích mọi version. Không có Outlook API/plugin.
+
+### Definition of done
+- Implement code + migration/contracts/UI liên quan đúng phạm vi; cập nhật README dev nếu có thay đổi thao tác.
+- Chạy TEST-10, ghi evidence từng case và blocker; không đánh dấu manual/production PASS khi chưa thử thực tế.
+- Không regress SPEC đã hoàn thành; không commit secret, PII, bank data hoặc generated guest documents.

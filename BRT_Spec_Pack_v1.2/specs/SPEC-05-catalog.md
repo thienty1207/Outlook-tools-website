@@ -1,0 +1,23 @@
+# SPEC-05 — Danh mục phòng, dịch vụ và giá phụ thu
+
+**Project:** BRT v1.2 · **Status:** Ready for implementation planning (not implemented)  
+**Dependencies:** 02, 03, 04  
+**Scope:** S03, S04  
+**Test contract:** [TEST-05](../tests/TEST-05-catalog.md)
+
+Đọc [README](../README.md) trước. Các quyết định chi tiết trong SPEC là đề xuất kỹ thuật cho agent, không phải chính sách khách sạn đã duyệt. Không tự mở rộng scope hoặc bypass release gates.
+
+**Host baseline (v1.2):** Đọc [README — Host environment inventory](../README.md#3a-host-environment-inventory--source-of-truth). Bootstrap dự kiến đã chuẩn bị tool; kết quả thực tế chưa xác minh. Stack giữ nguyên Svelte 5 + Hono + Bun + PostgreSQL + Drizzle; đọc README 3B về multi-app hosting, không chuyển Rust/Axum. Reuse tool đã kiểm tra, không tự cài lại OS/package hoặc thay đổi quyền/mạng. Catalog lưu PostgreSQL Compose; không suy luận giá hoặc code phòng từ OS. Chỉ seed fixture giả lập; không thêm Redis hay database thứ hai.
+
+### Functional requirements
+- S04: CRUD room type theo RESORT/VILLA, canonical uppercase code, label VI/EN; DKS chỉ là ví dụ, mapping thật do Reservation duyệt. Code được dùng thì deactivate thay delete. Không tự tra giá phòng.
+- S03: dịch vụ EXB/BF và đơn giá VND theo property, unit, effective window, revision workflow. Amount do admin duyệt; không mặc định EXB=1.134.000 trong production. Alias liên kết đúng service (SPEC-04/S05). Catalog chỉ cung cấp đơn giá đã duyệt và đơn vị; không nhân đơn giá với số lượng/số đêm, không cộng phụ thu hoặc tính khoản tiền khác. Giá có thể khác theo ngày; nếu range stay cắt qua hai mức giá và chưa có chính sách xử lý, báo conflict và yêu cầu nhân viên kiểm tra, không tự chọn giá cũ hay tính tổng.
+- API `GET /api/catalog/rooms?propertyId&locale`, `GET /api/catalog/services?propertyId&locale&asOf`, admin CRUD `/api/admin/rooms`, `/api/admin/services`, `/api/admin/service-rates` và approve/retire revision. Return approved rate id, amountVnd string, unit, inclusions/policy reference, effective dates.
+- Input amount parse strict integer VND, unit enum, date ISO, no negative; không để frontend gửi price override cho dịch vụ đã duyệt. Giá phòng thủ công không thuộc catalog này. Không trả internal bank info trên catalog.
+### Nghiệm thu
+Tra mã chỉ theo cơ sở đã chọn; giá hết hạn, thiếu hoặc nhiều kết quả không được âm thầm dùng giá cũ. Trả đơn giá dịch vụ cùng đơn vị/provenance để template chèn; không phát sinh tổng phụ thu. Giá phòng nhập tay được tách hoàn toàn khỏi bảng giá phụ thu. Không có chức năng tính toán giá hoặc booking.
+
+### Definition of done
+- Implement code + migration/contracts/UI liên quan đúng phạm vi; cập nhật README dev nếu có thay đổi thao tác.
+- Chạy TEST-05, ghi evidence từng case và blocker; không đánh dấu manual/production PASS khi chưa thử thực tế.
+- Không regress SPEC đã hoàn thành; không commit secret, PII, bank data hoặc generated guest documents.

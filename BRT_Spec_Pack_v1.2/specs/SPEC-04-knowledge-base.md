@@ -1,0 +1,25 @@
+# SPEC-04 — Knowledge Base, chính sách và workflow duyệt
+
+**Project:** BRT v1.2 · **Status:** Ready for implementation planning (not implemented)  
+**Dependencies:** 02, 03  
+**Scope:** S01, S02, S05, S06, S07  
+**Test contract:** [TEST-04](../tests/TEST-04-knowledge-base.md)
+
+Đọc [README](../README.md) trước. Các quyết định chi tiết trong SPEC là đề xuất kỹ thuật cho agent, không phải chính sách khách sạn đã duyệt. Không tự mở rộng scope hoặc bypass release gates.
+
+**Host baseline (v1.2):** Đọc [README — Host environment inventory](../README.md#3a-host-environment-inventory--source-of-truth). Bootstrap dự kiến đã chuẩn bị tool; kết quả thực tế chưa xác minh. Stack giữ nguyên Svelte 5 + Hono + Bun + PostgreSQL + Drizzle; đọc README 3B về multi-app hosting, không chuyển Rust/Axum. Reuse tool đã kiểm tra, không tự cài lại OS/package hoặc thay đổi quyền/mạng. Knowledge Base chạy trên Bun/Hono/PostgreSQL đã chọn; chưa có catalog thật được bootstrap. Chỉ seed synthetic fixtures qua migration/seed, không cài search service/Redis.
+
+### Functional requirements
+- S01: quản lý thông tin tiện ích/dịch vụ theo property và locale; S02: nội dung chính sách trẻ em, hoàn/hủy, thanh toán; không lấy web hoặc AI tự sinh. S05: alias Anh/Việt cho service/topic; service code canonical quản lý cùng SPEC-05.
+- S06: effective dates; policy/price lookup theo ngày áp dụng được nhân viên chọn hoặc xác nhận, không mặc định ngày booking khi chưa biết cơ sở tính hiệu lực. S07: editor tạo/sửa draft, admin approve/retire; chỉ APPROVED + còn hiệu lực được dùng để tạo thư.
+- API `GET /api/kb/topics?propertyId&locale&asOf`, `GET /api/kb/search?q&propertyId&locale&asOf`, `POST /api/admin/kb/revisions`, `PATCH /api/admin/kb/revisions/:id` (draft), `POST .../:id/approve`, `POST .../:id/retire`. Payload schemas Zod; query pagination max100, q max200 chars. Response search topicKey, label, matching alias, revisionId; không expose draft cho user.
+- Search normalize Unicode NFC, trim/collapse whitespace, case insensitive; có folded diacritics phục vụ tiếng Việt (đ/Đ -> d), exact code/alias ưu tiên, fuzzy Fuse.js chỉ gợi ý không tự áp dụng. Trùng alias hoặc điều kiện cho ra nhiều kết quả: yêu cầu chọn.
+- Policy conditions dạng schema khai báo (min/max tuổi, số lượng, điều kiện applicable do quản trị nhập), không eval expression hoặc code; thiếu context bắt buộc thì báo thiếu, không tự chọn. Không tự dịch EN/VI; nếu thiếu locale chặn generate.
+- UI danh sách/filter theo property/locale/status, form versioned, diff draft/current, approval reason và audit metadata. Không ghi đè nội dung đã duyệt.
+### Nghiệm thu
+User chỉ nhận đúng nội dung đã duyệt có hiệu lực; editor/admin nhìn thấy trạng thái và lý do validation; không có chính sách/giá thật trong seed.
+
+### Definition of done
+- Implement code + migration/contracts/UI liên quan đúng phạm vi; cập nhật README dev nếu có thay đổi thao tác.
+- Chạy TEST-04, ghi evidence từng case và blocker; không đánh dấu manual/production PASS khi chưa thử thực tế.
+- Không regress SPEC đã hoàn thành; không commit secret, PII, bank data hoặc generated guest documents.

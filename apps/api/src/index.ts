@@ -1,0 +1,40 @@
+import { resolve } from "node:path";
+import { checkDatabase, createDatabase } from "@brt/db";
+import { createApp } from "./app";
+import { parseEnvironment, type AppEnvironment } from "./config/env";
+
+export function startApi(environment: AppEnvironment = parseEnvironment()) {
+  if (!environment.DATABASE_URL) {
+    throw new Error("DATABASE_URL is required to start the API");
+  }
+
+  const database = createDatabase(environment.DATABASE_URL);
+  const app = createApp({
+    checkDatabase: () => checkDatabase(database.db),
+    staticRoot: resolve(import.meta.dir, "../../web/dist")
+  });
+  const server = Bun.serve({
+    hostname: environment.HOST,
+    port: environment.PORT,
+    fetch: app.fetch
+  });
+
+  return {
+    server,
+    close: async () => {
+      server.stop(true);
+      await database.close();
+    }
+  };
+}
+
+if (import.meta.main) {
+  try {
+    const { server } = startApi();
+    console.info(`BRT API listening on http://${server.hostname}:${server.port}`);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown startup error";
+    console.error(`BRT API startup failed: ${message}`);
+    process.exitCode = 1;
+  }
+}
