@@ -85,4 +85,4 @@
 - [x] Inspect `git diff --check`, complete source/doc policy scan, fixture paths, migration files, and production build artifacts for test rows/seeds/secrets.
 - [x] Complete a fresh read-only review of the complete change; no Critical/Important findings remained.
 - [x] Record final SPEC-02 acceptance, SPEC-03 progress, test results, deferred gates, and cleanup proof in the execution evidence.
-- [ ] Commit the verified changes. Push only as an ordinary fast-forward to the already authorized `origin/main`; verify the remote hash after push.
+- [x] Commit the verified changes and push by ordinary fast-forward to the authorized `origin/main`; verify the remote hash after push.
