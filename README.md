@@ -41,7 +41,7 @@ BRT_Spec_Pack_v1.2/   specifications and test contracts
 
 Requirements: Bun 1.4.5. PostgreSQL is needed for a healthy readiness check; schema, migrations and demo data are defined in SPEC-02, not SPEC-01.
 
-Host preflight on 29/11/2026 found PostgreSQL inactive and Docker API access denied for the current user; no system changes were made. The detailed, sanitized inventory is in [the specification pack host inventory](BRT_Spec_Pack_v1.2/README.md#3a-host-environment-inventory--source-of-truth).
+Initial host preflight on 29/11/2026 found PostgreSQL inactive and Docker API access denied for the current user. On 30/11/2026, Docker access worked and a temporary PostgreSQL container passed the readiness check; no system settings were changed. See [the host inventory](BRT_Spec_Pack_v1.2/README.md#3a-host-environment-inventory--source-of-truth) and [TEST-01 evidence](BRT_Spec_Pack_v1.2/tests/TEST-01-foundation.md).
 
 ```bash
 bun install --frozen-lockfile

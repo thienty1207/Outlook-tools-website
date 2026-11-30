@@ -1,7 +1,7 @@
 # TEST-01 — Khởi tạo monorepo và development workflow
 
 **Linked spec:** [SPEC-01](../specs/SPEC-01-foundation.md)  
-**Current status (30/11/2026):** T01-02 PASS với PostgreSQL thật trong container tạm; T01-04 PASS từ Git clone sạch. T01-01–T01-07 đều PASS; T01-07 là scoped review, không phải full WCAG audit. Xem evidence addendum cuối tài liệu.  
+**Current status (30/11/2026):** T01-01–T01-07 PASS. T01-02 đã xác nhận với PostgreSQL thật trong container tạm; T01-04 được chạy lại từ Git clone sạch sau các cập nhật cuối; T01-05 có `bun audit` sạch; T01-07 là accessibility audit có phạm vi cho app shell, không phải chứng nhận tuân thủ WCAG toàn diện. Xem evidence addendum cuối tài liệu.
 **Dependencies:** Không
 
 **Ranh giới nghiệp vụ:** BRT chỉ hỗ trợ soạn email và thư CFM. Không tính giá phòng, tổng tiền booking/phụ thu, thuế, VAT, chiết khấu hoặc công nợ; không suy diễn giá hay tự tạo dữ liệu thiếu. Giá phòng do nhân viên nhập, giá phụ thu từ catalog đã cấu hình. UI foundation không thêm business workflow ngoài 42 chức năng.
@@ -28,7 +28,7 @@
 ## Gate và evidence
 - Case automated phải assert kết quả, status, side effects, DB/state khi liên quan; test lỗi không chỉ happy path.
 - Khi implement, ghi theo từng ID: PASS / FAIL / BLOCKED / NOT RUN, command, môi trường, evidence và nguyên nhân. Không suy diễn PASS từ code review.
-- T01-06 chạy tự động bằng Bun Test. T01-07 là code/UI review; không đánh dấu kiểm thử browser hoặc WCAG đầy đủ nếu chưa dùng browser/accessibility tooling.
+- T01-06 chạy tự động bằng Bun Test. T01-07 cần browser/accessibility tooling và checklist thủ công; ghi rõ phạm vi, thiết bị/trạng thái chưa đo và không diễn đạt kết quả scoped thành chứng nhận WCAG toàn diện.
 - Case MANUAL/OPS/PERF chưa có server/Outlook/approval vẫn BLOCKED hoặc NOT RUN; liệt kê trong release report. Chỉ mark SPEC done khi automated pass và manual gate cần thiết được xử lý đúng phase.
 
 ## Execution evidence — 29/11/2026 (historical snapshot)
@@ -52,4 +52,7 @@ Final workspace run at that time: unit 10/10, integration 8/8, built-server HTTP
 | T01-02 | PASS | Docker access works (`docker info`, client/server `29.10.1`). Started a temporary `postgres:16-alpine` container with no volume and loopback-only port `127.0.0.1:54329`; started the API on `127.0.0.1:4581` using a synthetic test database. `GET /api/health/live` returned HTTP 200 `{"status":"ok"}` and `GET /api/health/ready` returned HTTP 200 `{"status":"ready"}`. The container was stopped and auto-removed after the check. The existing Bun SQL outage-path test remains covered by the integration suite. |
 | T01-04 | PASS | Fresh checkout: `git clone --no-local . /tmp/brt-spec01-clean-checkout-20261130`; commit `6e1abf352e4314cddb4077af7cf02456c4bd6788`. In the clone, `bun install --frozen-lockfile`, `bun run typecheck`, and `bun run build` exit 0; `bun.lock` SHA-256 stayed `bcc7ee18fcf0d81d2b7d9c0c11924baeaf2aa718cd6ed09c57e296c03b3a8a73`; `git status` clean after install/build. |
 
-Follow-up verification: `bun run test` — unit 10/10, integration 8/8, built-server HTTP 1/1, Playwright 4/4; `bun run typecheck`, `bun run lint`, and the production build completed successfully. All TEST-01 acceptance cases now pass; SPEC-01 acceptance is complete. T01-05's dependency CVE scan was not run because no scanner is configured, and T01-07 was a scoped UI review rather than a full WCAG audit.
+| T01-05 | PASS | `bun audit` reports 0 advisories across 283 locked packages; `bun pm untrusted` reports 0 untrusted lifecycle scripts. App/package source and production build have no credential-pattern matches, `.env` is absent, and no public source maps, dumps, private templates, or guest files were found. The only credential-pattern match across tests is synthetic auth validation data. |
+| T01-07 | PASS (scoped accessibility audit) | axe-core 4.14.0 on the production bundle, with WCAG 2.0 A/AA, WCAG 2.1 A/AA and WCAG 2.2 AA tags, found 0 violations and 0 incomplete checks in four contexts: light/dark at 1440×1000 and light/dark at 390×844, all with reduced motion enabled. Playwright also verified keyboard focus order, Enter activation of the theme control, the named workbench group and 390px reflow. This is scoped to the foundation shell; no screen-reader/device matrix or full WCAG conformance audit was performed. |
+
+Follow-up verification (30/11/2026): `bun run test` — unit 10/10, integration 8/8, built-server HTTP 1/1, Playwright 4/4; `bun run typecheck`, `bun run lint`, and `bun run build` pass. `bun audit` finds no vulnerabilities. All TEST-01 acceptance cases pass with the scoped accessibility limits recorded above; SPEC-01 acceptance is complete. SPEC-02 remains out of scope.

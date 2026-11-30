@@ -94,7 +94,7 @@ flowchart TD
 | Other checked tools | `ssh` active; `cloudflared` 2026.11.2, Restic 0.18.1, rsync 3.4.1, btop, htop, VS Code, DBeaver CE, Bruno and system Firefox are present. Node.js, npm and Caddy were not found on PATH. |
 | Project/browser dependencies | Workspace dependencies are local and locked by `bun.lock`; Playwright Chromium was downloaded to the current user's browser cache for TEST-01. No OS packages or system settings were changed. |
 
-The PostgreSQL-active readiness case is blocked until an isolated test database is available. The database-down case is exercised against a refused loopback connection; callback-level route tests do not count as evidence that a live PostgreSQL server is healthy.
+At the 29/11 snapshot, the PostgreSQL-active readiness case was blocked and the database-down case was exercised against a refused loopback connection. **Update 30/11/2026:** Docker access now works for the current user (`docker info` reports 29.10.1). An isolated, temporary PostgreSQL 16 container passed the live readiness check and was removed after the test; no OS or permission settings changed. The current test evidence is in [TEST-01](tests/TEST-01-foundation.md).
 
 ### Host packages expected from bootstrap (verify before reuse)
 

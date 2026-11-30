@@ -9,6 +9,7 @@ test("renders the workspace and toggles theme from the keyboard", async ({ page 
   await expect(page).toHaveTitle("BRT · Workspace");
   await expect(page.locator(".app-shell")).toHaveAttribute("data-theme", "dark");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Email and CFM workspace");
+  await expect(page.getByRole("group", { name: "Draft and preview workspace" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Draft details" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Email preview" })).toBeVisible();
 

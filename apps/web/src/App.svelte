@@ -79,7 +79,7 @@
       </div>
     </div>
 
-    <div class="workbench" aria-label="Draft and preview workspace">
+    <div class="workbench" role="group" aria-label="Draft and preview workspace">
       <section class="panel draft-panel" aria-labelledby="draft-heading">
         <div class="panel-heading">
           <div class="panel-title-group">

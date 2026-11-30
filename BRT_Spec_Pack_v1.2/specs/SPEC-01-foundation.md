@@ -1,6 +1,6 @@
 # SPEC-01 — Khởi tạo monorepo và development workflow
 
-**Project:** BRT v1.2 · **Status (30/11/2026):** Implemented; acceptance PASS per TEST-01 T01-01–T01-07 (T01-07 scoped review)  
+**Project:** BRT v1.2 · **Status (30/11/2026):** Implemented and accepted per TEST-01 T01-01–T01-07; T01-07 is a scoped accessibility audit of the foundation shell, not a full WCAG conformance certification.
 **Dependencies:** Không  
 **Scope:** Nền tảng kỹ thuật (bổ sung)  
 **Test contract:** [TEST-01](../tests/TEST-01-foundation.md)
