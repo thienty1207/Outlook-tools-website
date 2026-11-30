@@ -56,7 +56,7 @@
 - [x] Update SPEC-03/TEST-03 with executed statuses, commands, database cleanup proof, cookie/secret checks, and operator instructions for first admin + localhost UI.
 - [x] Run migration/database, identity, full regression, typecheck, lint, audit, build; keep SPEC-01/02 evidence and acceptance unchanged except a new T02-07 upgrade preservation result.
 - [x] Complete independent code review and final current-worktree Codex Security diff scan; fix Critical/Important findings test-first.
-- [ ] Record Baron memory and SDD checkpoint, accept SPEC-03, verify clean Git state, and push only as an ordinary fast-forward to `origin/main` under the existing upload authorization.
+- [x] Record Baron memory and SDD checkpoint, accept SPEC-03, verify clean Git state, and push only as an ordinary fast-forward to `origin/main` under the existing upload authorization.
 
 ## Review focus
 
