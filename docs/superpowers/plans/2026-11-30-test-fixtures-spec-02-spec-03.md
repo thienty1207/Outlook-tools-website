@@ -92,4 +92,4 @@
 - [x] Fix the Playwright web-server environment inheritance finding by starting the test API with an explicit child-process environment allowlist.
 - [x] Verify the allowlist with a spawned-process unit test and rerun the full suite against disposable loopback PostgreSQL; preserve zero-row and container-cleanup evidence.
 - [x] Complete a fresh read-only review; no actionable findings remained.
-- [ ] Commit and push this correction by ordinary fast-forward, then verify the remote hash.
+- [x] Commit and push this correction by ordinary fast-forward; `origin/main` verified at `2d44cc5ce720f3dd26e98f144500071e172f6dfc`.
