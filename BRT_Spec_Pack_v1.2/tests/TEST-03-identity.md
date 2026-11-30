@@ -10,6 +10,16 @@
 ## Setup và test implementation
 - Preflight: ghi tool versions và trạng thái môi trường theo README 3A; nếu thiếu prerequisite, ghi BLOCKED/NOT RUN cho case phụ thuộc, không fake PASS hoặc tự sửa host. Dùng môi trường test riêng, không đụng production containers/volumes.
 - Đọc spec liên kết và quy ước test trong README. Synthetic business fixtures và test accounts chỉ được tạo trong isolated test environment; database tests dùng PostgreSQL thật và tự cleanup; không dùng customer/PII/payment data thật hoặc để test rows vào production/release artifacts. Payload validation/security chỉ là test kỹ thuật, không phải business record và không được persist.
+- Trước `bun run test:identity`, migrate database kiểm thử bằng migration role qua `bun run test:database`. Trên test database đó, cấp cho app role quyền CRUD chỉ trên auth tables để kiểm tra login/session; không cấp database/schema `CREATE` hoặc quyền payment profile. Ví dụ cho role `brt_test_app`:
+
+```sql
+GRANT USAGE ON SCHEMA public TO brt_test_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+  public."user", public.session, public.account, public.verification
+TO brt_test_app;
+```
+
+- Những grants trên dành riêng cho isolated test DB; production grants vẫn là gate của SPEC-13. `bun run test:identity` yêu cầu hai role URL riêng cùng trỏ vào loopback PostgreSQL database kết thúc `_test`.
 - UNIT: Bun Test cho logic thuần. INT: Bun Test + Hono request + PostgreSQL test database cô lập; test-only fixtures được phép và phải tự cleanup, tuyệt đối không chạy trên production/shared DB. E2E có thể dùng synthetic test accounts trong môi trường cô lập. SEC: automated assertions khi có thể + manual checklist. CI/OPS/PERF/MANUAL: ghi kết quả thực tế, không fake pass; synthetic fixtures không thay thế production/release approval.
 - Chạy `bun run test:identity` với `BRT_TEST_DATABASE_URL` và `BRT_TEST_APP_DATABASE_URL` trỏ tới PostgreSQL loopback cô lập có tên kết thúc `_test`, dùng hai role riêng; lệnh từ chối chạy nếu thiếu cả hai. Không chạy destructive tests lên production.
 - Test code: `tests/integration/identity.test.ts`. Không overwrite file Markdown này.
