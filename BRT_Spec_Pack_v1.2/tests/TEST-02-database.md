@@ -16,12 +16,13 @@
 ## Test cases
 | ID | Level | Input / thao tác | Expected result |
 |---|---|---|---|
-| T02-01 | INT | Migrate DB rỗng hai lần, đếm business rows sau mỗi lần | Không lỗi; schema ổn định; các bảng nghiệp vụ vẫn rỗng, không có lệnh nạp dữ liệu. |
+| T02-01 | INT | Migrate DB rỗng hai lần, đếm business rows sau mỗi lần | Không lỗi; schema ổn định; các bảng nghiệp vụ vẫn rỗng sau cả hai lần, không có lệnh nạp dữ liệu. |
 | T02-02 | INT | Insert duplicate room code cùng property, cùng code khác property | Cùng property bị reject, khác property hợp lệ. |
 | T02-03 | INT | Hai approval song song với range chồng nhau | Tối đa một commit; không có 2 active revision overlap. |
 | T02-04 | INT | Gửi giá vi phạm ràng buộc, effective_to <= from, FK không tồn tại | DB hoặc transactional service reject; không ghi nửa chừng hay lưu business record giả. |
 | T02-05 | UNIT | Serialize giá trị VND và DATE lấy từ nguồn thật được owner duyệt | Không mất chính xác; không đổi ngày theo timezone; nếu chưa có source record thì case BLOCKED. |
 | T02-06 | SEC | Inspect schema và audit events sau generate CFM | Không có bảng/lưu payload khách hoặc derived booking amounts; service rates chỉ là đơn giá nguồn; app DB role không superuser. |
+| T02-07 | INT | Nâng cấp DB từ schema revision trước có business rows thật đã được owner duyệt, ngoài Git | Rows và giá trị đã duyệt được giữ nguyên; migration chỉ thay đổi schema, không chèn dữ liệu business mới. Thiếu nguồn đã duyệt thì `BLOCKED`; không tạo records thay thế. |
 
 ## Gate và evidence
 - Case automated phải assert kết quả, status, side effects, DB/state khi liên quan; test lỗi không chỉ happy path.

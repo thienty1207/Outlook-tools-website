@@ -18,11 +18,14 @@ BRT là công cụ hỗ trợ Reservation soạn email và thư booking confirma
 
 **Cấm dữ liệu nghiệp vụ giả trên toàn bộ dự án.** Không tạo, seed, hard-code, hiển thị, đóng gói hay phát hành mock, sample, demo, synthetic hoặc fallback records. Quy tắc này áp dụng cho mã nguồn, spec, UI, database, migration, test, CI, screenshot, tài liệu và release. Không dùng tên khách, booking, ngày, mã phòng/dịch vụ, giá, chính sách, template text, thông tin thanh toán hay tài khoản được bịa làm nội dung minh họa hoặc test.
 
-- Chỉ dùng dữ liệu nghiệp vụ từ nguồn thật đã được owner duyệt. Không đưa guest/payment/private business records vào Git, fixture, log, screenshot, trace hoặc artefact build.
-- Migration chỉ tạo/cập nhật schema, không insert business rows. Database mới sau migrate phải rỗng về dữ liệu nghiệp vụ; không có lệnh seed hoặc demo mode.
+- Chỉ dùng dữ liệu nghiệp vụ từ nguồn thật đã được owner duyệt. Không đưa guest/payment/private business records vào Git, fixture, log, screenshot, trace, page snapshot, error context, test report hoặc artefact build.
+- Migration chỉ tạo/cập nhật schema, không insert business rows giả. Database mới sau migrate phải rỗng về dữ liệu nghiệp vụ; khi nâng cấp phải giữ nguyên dữ liệu đã được duyệt và không thêm bản ghi nghiệp vụ giả. Không có lệnh seed hoặc demo mode.
 - Khi thiếu dữ liệu được duyệt, UI thể hiện empty/unconfigured state và chặn chức năng cần dữ liệu đó; không tự điền giá trị mặc định hoặc fallback.
 - Test cần business records phải đọc bản ghi thật từ nguồn được owner duyệt, ngoài repository và trong môi trường cô lập. Nếu không có nguồn hoặc quyền phù hợp, ghi `BLOCKED`/`NOT RUN`, không dựng dữ liệu thay thế.
+- Với Playwright test có thể xử lý business data, tắt trace/screenshot/video và tự động chụp page snapshot; không dùng screenshot/page-snapshot matchers. Assertion/error/log/report phải generic, không chứa giá trị business thật. Runner hiện ghim Playwright 1.65.0 để tắt page snapshot; phải xác minh lại hành vi này khi nâng version. Nếu runner không thể giữ dữ liệu ngoài output, ghi `BLOCKED` cho case đó đến khi có runner phù hợp.
 - Technical sentinel và security/validation payload không chứa bản ghi nghiệp vụ chỉ được dùng trong test kỹ thuật đúng mục đích; không được persist hoặc hiển thị như nội dung ứng dụng, và không được dùng để dựng ví dụ business hợp lệ.
+
+PDF `BRT_Final_Project_Specification_v1.2.pdf` hiện chỉ là thông báo rút bản cũ; bộ Markdown này là toàn bộ specification hiện hành.
 
 ### Ranh giới nghiệp vụ bắt buộc
 

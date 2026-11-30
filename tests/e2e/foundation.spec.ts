@@ -1,4 +1,21 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+function waitForSystemThemeChange(page: Page, expectedDark: boolean) {
+  return page.evaluate(
+    (expected) =>
+      new Promise<void>((resolve) => {
+        const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
+        const onChange = (event: MediaQueryListEvent) => {
+          if (event.matches === expected) {
+            systemTheme.removeEventListener("change", onChange);
+            resolve();
+          }
+        };
+        systemTheme.addEventListener("change", onChange);
+      }),
+    expectedDark
+  );
+}
 
 test("renders the workspace and toggles theme from the keyboard", async ({ page }) => {
   const pageErrors: string[] = [];
@@ -30,9 +47,13 @@ test("renders the workspace and toggles theme from the keyboard", async ({ page 
   expect(await page.evaluate(() => localStorage.getItem("brt.theme"))).toBe("light");
 
   await page.evaluate(() => localStorage.removeItem("brt.theme"));
+  const lightSchemeChanged = waitForSystemThemeChange(page, false);
   await page.emulateMedia({ colorScheme: "light" });
+  await lightSchemeChanged;
   await expect(page.locator(".app-shell")).toHaveAttribute("data-theme", "light");
+  const darkSchemeChanged = waitForSystemThemeChange(page, true);
   await page.emulateMedia({ colorScheme: "dark" });
+  await darkSchemeChanged;
   await expect(page.locator(".app-shell")).toHaveAttribute("data-theme", "dark");
   expect(pageErrors).toEqual([]);
 });

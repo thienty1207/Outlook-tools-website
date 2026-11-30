@@ -7,7 +7,7 @@
 
 Đọc [README](../README.md) trước. Các quyết định chi tiết trong SPEC là đề xuất kỹ thuật cho agent, không phải chính sách khách sạn đã duyệt. Không tự mở rộng scope hoặc bypass release gates.
 
-**Quy tắc dữ liệu:** Tuân thủ [chính sách dữ liệu toàn dự án](../README.md#no-mock-business-data); migration chỉ tạo schema, database mới để trống và không có seed/demo records.
+**Quy tắc dữ liệu:** Tuân thủ [chính sách dữ liệu toàn dự án](../README.md#no-mock-business-data); migration chỉ tạo/cập nhật schema, database mới để trống và không có seed/demo records. Migration nâng cấp không được tạo business rows giả và phải giữ nguyên business rows hiện có đã được duyệt.
 
 **Host baseline (v1.2):** Đọc [README — Host environment inventory](../README.md#3a-host-environment-inventory--source-of-truth). Bootstrap dự kiến đã chuẩn bị tool; kết quả thực tế chưa xác minh. Stack giữ nguyên Svelte 5 + Hono + Bun + PostgreSQL + Drizzle; đọc README 3B về multi-app hosting, không chuyển Rust/Axum. Reuse tool đã kiểm tra, không tự cài lại OS/package hoặc thay đổi quyền/mạng. Dùng PostgreSQL Compose shared production với brt_db và role riêng, dev/test PostgreSQL cô lập; không coi DBeaver là server DB, không cài PostgreSQL host hoặc publish 5432. Kiểm tra volume/disk 75 GB và Bun SQL adapter; chạy pg tools trong container phù hợp.
 
@@ -30,9 +30,9 @@
 - Mọi revision nghiệp vụ đã approve bất biến; sửa tạo revision draft. Status DRAFT/APPROVED/RETIRED; effective window `[from,to)`; from bắt buộc đối với giá/chính sách/payment; to null = không giới hạn. Không overlap các revision APPROVED của cùng logical key/property/locale. Enforce bằng transaction + lock hoặc exclusion constraint có test concurrency. Không cascade delete bản được duyệt; deactivate code thay vì xóa lịch sử.
 - PostgreSQL DATE cho ngày ở/hiệu lực, timestamptz cho audit; serialize ISO; VND integer không float; BigInt serialize string qua API nếu cần, validate max 1e12 VND (giới hạn kỹ thuật đề xuất).
 - Không tạo bảng bookings/guests/generated_emails hoặc derived booking amounts; không lưu input CFM, preview, clipboard hay tên khách. Giá dịch vụ trong catalog là đơn giá nguồn đã duyệt, không lưu số tiền tổng được tính từ đơn giá, số lượng hoặc số đêm. UUID IDs không phải quyền truy cập.
-- Migrations versioned và schema-only, không auto push schema lên production; role app không superuser, migration role riêng; production shared instance phải hạn chế CONNECT/schema CREATE và không cấp quyền database của app khác. Không tạo seeder, fixture loader hay lệnh nạp business records. Index cho property/code, revisions effective/status, aliases, user favorites.
+- Migrations versioned và schema-only, không auto push schema lên production; role app không superuser, migration role riêng; production shared instance phải hạn chế CONNECT/schema CREATE và không cấp quyền database của app khác. Upgrade migration không insert, rewrite hoặc xóa business values đã được duyệt; nếu thay đổi cấu trúc cần chuyển đổi dữ liệu, phải bảo toàn nguyên giá trị và có rollback/acceptance gate. Không tạo seeder, fixture loader hay lệnh nạp business records. Index cho property/code, revisions effective/status, aliases, user favorites.
 ### Nghiệm thu
-DB mới migrate được và các bảng nghiệp vụ vẫn rỗng sau migrate; migration lỗi không để schema nửa chừng; export/restore được test với SPEC-13 bằng nguồn thật được owner duyệt hoặc ghi BLOCKED. Không chuyển SQLite hay dùng DB mock thay PostgreSQL trong integration test.
+DB fresh install migrate được và các bảng nghiệp vụ vẫn rỗng sau migrate; chạy lại migration không thêm business rows. Upgrade migration bảo toàn các business rows đã được duyệt và không thêm dữ liệu nghiệp vụ giả; nếu thiếu nguồn thật được duyệt để kiểm tra preservation thì case đó BLOCKED. Migration lỗi không để schema nửa chừng; export/restore được test với SPEC-13 bằng nguồn thật được owner duyệt hoặc ghi BLOCKED. Không chuyển SQLite hay dùng DB mock thay PostgreSQL trong integration test.
 
 ### Definition of done
 - Implement code + migration/contracts/UI liên quan đúng phạm vi; cập nhật README dev nếu có thay đổi thao tác.

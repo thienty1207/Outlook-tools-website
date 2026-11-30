@@ -24,6 +24,9 @@
 | T08-06 | UNIT | Booking thật có code lạ, lặp hoặc mơ hồ theo nguồn được duyệt | Báo issue tương ứng; không silent drop/merge. Thiếu source thì BLOCKED. |
 | T08-07 | UNIT | Booking thật có Unicode/ký tự đặc biệt hoặc chạm giới hạn parser theo cấu hình | Giữ dữ liệu hợp lệ an toàn; chặn nội dung vượt giới hạn; không dựng tên/booking thay thế. Thiếu source thì BLOCKED. |
 | T08-08 | INT | Booking thật tham chiếu room code chỉ thuộc property khác trong nguồn được duyệt | UNKNOWN_ROOM; không cross-property. Thiếu source thì BLOCKED. |
+| T08-09 | UNIT | Booking thật được duyệt có room/service quantity không được nhập rõ | Trường quantity tương ứng là `null`; parser không mặc định 1 hoặc suy ra số lượng. Không có nguồn phù hợp thì BLOCKED. |
+| T08-10 | UNIT | Booking thật được duyệt có check-in/check-out ở hai năm lịch liên tiếp | Parse ISO/Gregorian đúng; nights bằng chênh lệch calendar-date thực tế, không rollover đoán hoặc phụ thuộc timezone. Không có nguồn phù hợp thì BLOCKED. |
+| T08-11 | UNIT | Giá nhân viên nhập xuất hiện trong nguồn thật được duyệt với suffix `k`/`tr`/`triệu`, decimal separator hoặc chữ số VND thuần | Áp dụng grammar và quy tắc decimal/grouping đã được owner duyệt; chuẩn hóa đúng integer VND, format mơ hồ bị reject. Thiếu nguồn/approval thì BLOCKED. |
 
 ## Gate và evidence
 - Case automated phải assert kết quả, status, side effects, DB/state khi liên quan; test lỗi không chỉ happy path.

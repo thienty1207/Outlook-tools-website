@@ -9,7 +9,7 @@
 
 ## Setup và test implementation
 - Preflight: ghi tool versions và trạng thái môi trường theo README 3A; nếu thiếu prerequisite, ghi BLOCKED/NOT RUN cho case phụ thuộc, không fake PASS hoặc tự sửa host. Dùng môi trường test riêng, không đụng production containers/volumes.
-- Đọc spec liên kết và quy ước test trong README. Không tạo fixture business data hoặc test user giả; bảo vệ nguồn dữ liệu được owner duyệt khỏi log và artefact. Payload validation/security chỉ là test kỹ thuật, không phải business record và không được persist.
+- Đọc spec liên kết và quy ước test trong README. Không tạo fixture business data hoặc test user giả; bảo vệ nguồn dữ liệu được owner duyệt khỏi log và artefact. Playwright trace/screenshot/video và automatic page snapshot phải tắt; không dùng screenshot/page-snapshot matchers; assertion/error/report không được chứa giá trị business thật. Payload validation/security chỉ là test kỹ thuật, không phải business record và không được persist.
 - UNIT: Bun Test cho logic thuần. INT: Bun Test + Hono request + PostgreSQL test database cô lập; chỉ migrate schema, không seed business rows. Mọi case cần business data phải dùng nguyên trạng nguồn thật được owner duyệt ngoài Git; thiếu nguồn thì `BLOCKED`/`NOT RUN`, không thay bằng dữ liệu tự tạo. E2E dùng tài khoản đã được owner duyệt, không tạo synthetic user. SEC: automated assertions khi có thể + manual checklist. CI/OPS/PERF/MANUAL: ghi kết quả thực tế, không fake pass.
 - Test files executable đề xuất: `tests/unit/quick-cfm.test.ts`, `tests/integration/quick-cfm.test.ts`, `tests/e2e/quick-cfm.spec.ts` (chỉ tạo loại áp dụng). Không overwrite file Markdown này. Không chạy destructive tests lên production.
 
@@ -23,6 +23,7 @@
 | T09-05 | INT | Ngày checkout <= checkin hoặc unknown service khi bypass parser | 422; server không tin parser client. |
 | T09-06 | E2E | Edit text preview rồi sửa ngày booking | Modified indicator; sửa ngày invalidate preview, phải generate lại. |
 | T09-07 | SEC | Inspect DB, logs, browser storage sau generate/reload | Không lưu guestName/input/preview. |
+| T09-08 | E2E/INT | Tài khoản thật được owner duyệt đăng nhập vào môi trường cô lập có các business tables rỗng, không có property/catalog/template/policy được duyệt; thử generate/copy và gửi request API trực tiếp | UI báo empty/unconfigured, không có default property/room/service/rate/template; Generate/Copy unavailable. API chặn và `ready=false`, không tạo preview/draft/fallback. Diagnostic output không chứa input hay business values. |
 
 ## Gate và evidence
 - Case automated phải assert kết quả, status, side effects, DB/state khi liên quan; test lỗi không chỉ happy path.
