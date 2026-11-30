@@ -2,7 +2,7 @@
 
 ## Goal
 
-Implement the PostgreSQL schema and versioned schema-only migrations defined by SPEC-02. Preserve the project-wide ban on fabricated business records: migrations and tests create no business rows, and cases that need approved source records remain explicitly blocked.
+Implement the PostgreSQL schema and versioned schema-only migrations defined by SPEC-02. Production migrations never create business rows; automated tests may use synthetic fixtures only in isolated PostgreSQL test databases with automatic cleanup and no real customer/sensitive data.
 
 ## Tasks
 
@@ -10,7 +10,7 @@ Implement the PostgreSQL schema and versioned schema-only migrations defined by 
 
    - Add PostgreSQL Drizzle table definitions for Better Auth and SPEC-02 business entities.
    - Add isolated database integration tests first for migration idempotency, empty business tables, required schema constraints, and forbidden persistence tables/columns.
-   - Keep T02-02 duplicate behavior, T02-03 concurrency, source-based T02-05, and T02-07 preservation blocked where approved business records are required.
+   - Use isolated synthetic fixtures to test T02-02 duplicate behavior, T02-03 approval concurrency, and T02-05 value round-trip. Record T02-07 N/A for the initial migration because no prior BRT schema exists.
 ## Task 2 — Versioned migration and safe runner
 
    - Add a schema-only PostgreSQL migration with uniqueness, foreign keys, checks, immutable-approved-row triggers, and effective-window exclusion constraints.
@@ -27,8 +27,8 @@ Implement the PostgreSQL schema and versioned schema-only migrations defined by 
 
 ## Acceptance boundaries
 
-- No SQL seed/fixture statements or valid fabricated business examples.
+- No business seed rows in migrations or production. Synthetic fixtures are allowed in test-only PostgreSQL setup and must be cleaned automatically; never use real customer/sensitive data.
 - A fresh database contains only schema/technical migration bookkeeping and zero business records.
 - The migration is repeatable and transactional; the migration runner rejects a superuser.
 - No bookings, guests, generated email, preview, or derived booking-amount storage.
-- Do not mark the whole SPEC accepted while required approved-source, concurrency, production-role, backup/restore, or later-phase gates remain blocked.
+- Do not mark deferred SPEC-09/13 release gates PASS from synthetic tests. Current-scope SPEC-02 behavior checks can pass with isolated synthetic fixtures.

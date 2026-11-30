@@ -7,9 +7,9 @@
 
 Đọc [README](../README.md) trước. Các quyết định chi tiết trong SPEC là đề xuất kỹ thuật cho agent, không phải chính sách khách sạn đã duyệt. Không tự mở rộng scope hoặc bypass release gates.
 
-**Quy tắc dữ liệu:** Tuân thủ [chính sách dữ liệu toàn dự án](../README.md#no-mock-business-data); composer chỉ đọc topic, policy, template và giá trị nguồn đã được owner duyệt. Thiếu nguồn thì block generation, không fallback.
+**Quy tắc production/test:** Production composer chỉ đọc topic, policy, template và giá trị nguồn đã được owner duyệt; thiếu nguồn thì block generation, không fallback. TEST-07 có thể dùng synthetic topic/template/value fixtures trong môi trường cô lập, tự cleanup, không dùng PII và không đưa fixtures vào production UI/release.
 
-**Host baseline (v1.2):** Đọc [README — Host environment inventory](../README.md#3a-host-environment-inventory--source-of-truth). Bootstrap dự kiến đã chuẩn bị tool; kết quả thực tế chưa xác minh. Stack giữ nguyên Svelte 5 + Hono + Bun + PostgreSQL + Drizzle; đọc README 3B về multi-app hosting, không chuyển Rust/Axum. Reuse tool đã kiểm tra, không tự cài lại OS/package hoặc thay đổi quyền/mạng. Svelte/Hono/Fuse.js là dependencies repo, Bun host chỉ là runtime. Không cần AI API hoặc Redis/cache service; test business flow chỉ khi có nguồn thật đã được owner duyệt.
+**Host baseline (v1.2):** Đọc [README — Host environment inventory](../README.md#3a-host-environment-inventory--source-of-truth). Bootstrap dự kiến đã chuẩn bị tool; kết quả thực tế chưa xác minh. Stack giữ nguyên Svelte 5 + Hono + Bun + PostgreSQL + Drizzle; đọc README 3B về multi-app hosting, không chuyển Rust/Axum. Reuse tool đã kiểm tra, không tự cài lại OS/package hoặc thay đổi quyền/mạng. Svelte/Hono/Fuse.js là dependencies repo, Bun host chỉ là runtime. Không cần AI API hoặc Redis/cache service; tests có thể dùng synthetic topic/template fixtures trong môi trường cô lập, còn production chỉ đọc nội dung được duyệt.
 
 ### User flow
 Đọc email Outlook bên ngoài BRT -> chọn property/locale -> nhập từ khóa -> autocomplete topic -> chọn nhiều topic -> nhập biến/điều kiện -> Generate -> preview/edit -> copy (SPEC-10) -> tự gửi Outlook.

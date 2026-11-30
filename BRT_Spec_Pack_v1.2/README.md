@@ -1,8 +1,8 @@
 # Baron Reservation Toolkit (BRT)
 
 **Project specification pack · v1.2 · 28/11/2026**  
-**Trạng thái (30/11/2026):** SPEC-01 implementation và acceptance hoàn tất; SPEC-02 schema/migration đã triển khai, automated checks trong môi trường PostgreSQL cô lập đạt, nhưng các gate cần business source được owner duyệt còn BLOCKED; xem [TEST-02](tests/TEST-02-database.md). SPEC-03–13 chưa triển khai; chưa benchmark hoặc deploy.
-**Cập nhật 30/11/2026:** Áp dụng chính sách cấm mock business data trên toàn bộ project; xem [quy tắc dữ liệu toàn dự án](#no-mock-business-data) và [evidence cập nhật](../docs/execution/no-mock-business-data-2026-11-30.md).
+**Trạng thái (30/11/2026):** SPEC-01 implementation và acceptance hoàn tất; SPEC-02 được nghiệm thu theo [TEST-02](tests/TEST-02-database.md), với T02-06 audit deferred tới SPEC-09 và production operations gates deferred tới SPEC-13; T02-07 N/A cho migration đầu tiên. SPEC-03 đang triển khai lát cắt đầu tiên cho auth/session/API guard; các chức năng còn lại, benchmark và deployment chưa triển khai.
+**Cập nhật 30/11/2026:** Production cấm dữ liệu nghiệp vụ giả; synthetic fixtures/test accounts được phép trong môi trường kiểm thử cô lập theo [chính sách dữ liệu toàn dự án](#no-mock-business-data). Xem [evidence cập nhật](../docs/execution/no-mock-business-data-2026-11-30.md).
 **Ngôn ngữ:** tài liệu tiếng Việt; code, identifiers và commit message nên dùng tiếng Anh.
 
 ## 1. Mục tiêu
@@ -16,14 +16,19 @@ BRT là công cụ hỗ trợ Reservation soạn email và thư booking confirma
 
 ## Quy tắc dữ liệu toàn dự án <a id="no-mock-business-data"></a>
 
-**Cấm dữ liệu nghiệp vụ giả trên toàn bộ dự án.** Không tạo, seed, hard-code, hiển thị, đóng gói hay phát hành mock, sample, demo, synthetic hoặc fallback records. Quy tắc này áp dụng cho mã nguồn, spec, UI, database, migration, test, CI, screenshot, tài liệu và release. Không dùng tên khách, booking, ngày, mã phòng/dịch vụ, giá, chính sách, template text, thông tin thanh toán hay tài khoản được bịa làm nội dung minh họa hoặc test.
+### Production
 
-- Chỉ dùng dữ liệu nghiệp vụ từ nguồn thật đã được owner duyệt. Không đưa guest/payment/private business records vào Git, fixture, log, screenshot, trace, page snapshot, error context, test report hoặc artefact build.
-- Migration chỉ tạo/cập nhật schema, không insert business rows giả. Database mới sau migrate phải rỗng về dữ liệu nghiệp vụ; khi nâng cấp phải giữ nguyên dữ liệu đã được duyệt và không thêm bản ghi nghiệp vụ giả. Không có lệnh seed hoặc demo mode.
-- Khi thiếu dữ liệu được duyệt, UI thể hiện empty/unconfigured state và chặn chức năng cần dữ liệu đó; không tự điền giá trị mặc định hoặc fallback.
-- Test cần business records phải đọc bản ghi thật từ nguồn được owner duyệt, ngoài repository và trong môi trường cô lập. Nếu không có nguồn hoặc quyền phù hợp, ghi `BLOCKED`/`NOT RUN`, không dựng dữ liệu thay thế.
-- Với Playwright test có thể xử lý business data, tắt trace/screenshot/video và tự động chụp page snapshot; không dùng screenshot/page-snapshot matchers. Assertion/error/log/report phải generic, không chứa giá trị business thật. Runner hiện ghim Playwright 1.65.0 để tắt page snapshot; phải xác minh lại hành vi này khi nâng version. Nếu runner không thể giữ dữ liệu ngoài output, ghi `BLOCKED` cho case đó đến khi có runner phù hợp.
-- Technical sentinel và security/validation payload không chứa bản ghi nghiệp vụ chỉ được dùng trong test kỹ thuật đúng mục đích; không được persist hoặc hiển thị như nội dung ứng dụng, và không được dùng để dựng ví dụ business hợp lệ.
+- Không dùng dữ liệu nghiệp vụ giả, không seed business rows, không demo accounts, không tự bịa giá/chính sách/template/nội dung khách sạn và không có fallback business content. Quy tắc này áp dụng cho production code, migrations, production seed, production UI và release artifacts.
+- Database mới phải rỗng dữ liệu nghiệp vụ. Migration nâng cấp giữ nguyên giá trị đã duyệt và không thêm bản ghi giả. Thiếu dữ liệu được duyệt thì hiển thị empty/unconfigured state và chặn flow phụ thuộc.
+- Không dùng thông tin khách hàng, cá nhân, thanh toán hoặc dữ liệu nhạy cảm thật trong fixture, Git, log, screenshot, trace, report hay build artifact.
+
+### Testing
+
+- Cho phép synthetic fixtures và test accounts chỉ trong môi trường kiểm thử cô lập; database integration tests bắt buộc dùng PostgreSQL thật, không dùng SQLite/in-memory DB.
+- Có thể dùng synthetic property, room code, service code, date, rate, revision và identity/RBAC records. Không dùng thông tin khách hàng hoặc dữ liệu nhạy cảm thật để thay thế fixture.
+- Fixture rows chỉ được tạo trong test database và phải tự động cleanup bằng transaction, teardown hoặc disposable database/container. Fixture builders nằm dưới test-only paths và không được import vào production code.
+- Không đưa fixture records vào production migrations, production seed, production UI hoặc release artifacts. Test output chứa synthetic values chỉ được giữ trong môi trường test, không phát hành.
+- Với browser tests, tắt trace/screenshot/video và page snapshots khi có thể lộ input; log/assertion/error/report không chứa dữ liệu private. Nếu thiếu owner-approved production content thì release/content-correctness gate vẫn `BLOCKED`; synthetic fixtures chỉ chứng minh hành vi kỹ thuật.
 
 PDF `BRT_Final_Project_Specification_v1.2.pdf` hiện chỉ là thông báo rút bản cũ; bộ Markdown này là toàn bộ specification hiện hành.
 
@@ -53,7 +58,7 @@ Ngoài v1: AI/LLM, đọc/gửi Outlook tự động, Outlook plugin/API, Opera/
 | ORM/driver | Drizzle ORM + Bun SQL (kiểm chứng adapter trước) |
 | API | Hono RPC + Zod |
 | Template/search | Nunjucks (trusted templates only) + Fuse.js |
-| Auth | Better Auth (đề xuất, kiểm chứng adapter) |
+| Auth | Better Auth with PostgreSQL Drizzle adapter |
 | Test | Bun Test + Playwright |
 | Architecture | Modular Monolith, Bun workspace |
 | CI/CD | GitHub Actions, manual release ban đầu |
@@ -250,7 +255,7 @@ Run sudo commands only with owner's authorization; if privilege unavailable, rec
 ## 6. Coding agent contract
 
 1. Đọc toàn bộ README (đặc biệt mục 3A) và SPEC/TEST liên quan trước khi code; chạy host preflight trên đúng máy nếu có quyền, không tự cài lại tool đã có. Kiểm tra repo hiện tại; không xóa công việc đã có. Nếu repo trống, khởi tạo theo SPEC-01. Tạo implementation plan và báo assumptions/blockers.
-2. Làm từng SPEC theo thứ tự dependency; thêm test executable tương ứng (test Markdown là contract, không phải code). Chạy test thực tế và ghi status từng test ID. Không dùng database giả thay PostgreSQL cho integration; không gọi tài nguyên thật/production trong test. Không tạo mock business data; chỉ dùng nguồn thật đã được owner duyệt ở ngoài Git trong môi trường cô lập, nếu thiếu nguồn thì ghi `BLOCKED`/`NOT RUN`. Không tự sửa tiêu chí để pass.
+2. Làm từng SPEC theo thứ tự dependency; thêm test executable tương ứng (test Markdown là contract, không phải code). Chạy test thực tế và ghi status từng test ID. Database integration dùng PostgreSQL thật nhưng chỉ trên database kiểm thử cô lập, không gọi tài nguyên production. Synthetic fixtures/test accounts được phép trong test environment và phải tự cleanup; tuyệt đối không dùng customer/PII/payment data thật. Không đưa fixture records vào production migrations/seeds/UI/release artifacts; production empty/unconfigured state vẫn cần kiểm tra riêng. Không tự sửa tiêu chí để pass hoặc đánh PASS cho gate chưa chạy.
 3. Hợp đồng API chung: JSON, same-origin, authenticated trừ health/login/landing; Zod validate server. HTTP 400 malformed, 401 unauthenticated, 403 unauthorized/CSRF, 404 unknown, 409 conflict, 422 business validation, 429 rate limit, 500 generic, 503 not ready. Error `{error:{code,message,issues?:[{field,code,message}]},requestId}`; không echo raw PII. Generate blocked có thể trả 422 kèm draft safe chỉ trong response no-store, UI không copy khi ready=false.
 4. Business logic thuần deterministic; user input không tin cậy, no arbitrary templates/code execution. BRT chỉ hỗ trợ soạn email/CFM, không phải booking/pricing engine; tuyệt đối không tính giá phòng, tổng booking/phụ thu, thuế/VAT, chiết khấu hoặc công nợ. Giá phòng do nhân viên nhập; giá dịch vụ lấy từ catalog đã duyệt. Chỉ validate, chuẩn hóa định dạng và chèn giá trị có nguồn rõ vào template; parser không suy diễn hay tự điền dữ liệu thiếu. Nếu field tiền bắt buộc thiếu, trả missing field và không ready. Policy/price/template version có approval & effective date; thiếu hoặc mơ hồ phải báo rõ. Giá VND integer, dates ISO DATE, timezone business Asia/Ho_Chi_Minh. Không tự bịa số tiền, tên phòng, điều khoản, mã xác nhận.
 5. Cấu trúc repo đề xuất:
@@ -274,15 +279,15 @@ README.md
 ### Prompt khởi động (copy cho AI coding agent)
 
 ```text
-Read README.md and every SPEC/TEST pair. Implement BRT incrementally in dependency order, starting SPEC-01 and TEST-01. Preserve the chosen stack, 42-function scope, and security constraints. Never create or use mock, sample, demo, synthetic, or fallback business records anywhere in the project. First read section 3A, inspect the actual host and existing repository, reuse verified installed tools, report missing prerequisites without reinstalling or modifying the OS automatically, list assumptions and blockers, and propose the implementation plan. For each spec, implement production code and executable tests, run them, report actual evidence per test ID, and keep manual gates NOT RUN until verified. Business-data tests may use only real owner-approved records outside Git in an isolated environment; without that source, report BLOCKED/NOT RUN. Do not invent hotel policies, prices, bank details, templates, user credentials or test results. Do not deploy, push, or expose a service without explicit approval. Do not start the next spec with failing prerequisite automated tests unless the owner accepts the blocker.
+Read README.md and every SPEC/TEST pair. Implement BRT incrementally in dependency order, starting SPEC-01 and TEST-01. Preserve the chosen stack, 42-function scope, and security constraints. In production, never use fabricated business data, seed rows, demo accounts, invented hotel content, or fallback records; a fresh database remains empty and missing approved data yields an empty/unconfigured state. Synthetic fixtures and test accounts are allowed only in isolated test environments backed by real PostgreSQL; use no actual customer or sensitive data and automatically clean all fixture rows. Keep fixtures out of production migrations/seeds, production UI, and release artifacts. First read section 3A, inspect the actual host and existing repository, reuse verified installed tools, report missing prerequisites without reinstalling or modifying the OS automatically, list assumptions and blockers, and write an implementation plan. For each spec, implement production code and executable tests, run them, report actual evidence per test ID, and keep manual/deferred gates NOT RUN until verified. Do not invent production hotel policies, prices, bank details, credentials, or test results. Do not deploy, push, or expose a service without explicit approval. Do not start the next spec with failing prerequisite automated tests unless the owner accepts the blocker.
 ```
 
 ## 7. Open decisions / release gates
 
-- Reservation xác nhận room/service dictionary, chính sách, đơn vị giá, ngày hiệu lực, biến bắt buộc, và 4 mẫu CFM từ nguồn thật đã duyệt. Không tạo hoặc sao chép dữ liệu minh họa vào AI agent, test, repository hay môi trường demo.
+- Reservation xác nhận room/service dictionary, chính sách, đơn vị giá, ngày hiệu lực, biến bắt buộc, và 4 mẫu CFM từ nguồn thật đã duyệt trước production. Automated tests vẫn dùng synthetic fixtures cô lập; không dùng dữ liệu khách hàng/nhạy cảm thật hoặc đưa fixtures vào production/release.
 - Grammar v1, role matrix, API names, schema, limits, retention, performance target và deployment runbook là thiết kế đề xuất, cần review trước production. Không có test code chạy sẵn trong pack. Số lượng user, tải thực và uptime chưa đo.
 - Xác minh laptop/Ubuntu Desktop/Docker/driver/network; không format trước backup. Domain chưa chọn, tunnel chưa tạo. Kiểm thử Outlook rich clipboard thực tế, backup restore, HTTPS 4G, reboot/recovery, authorization, no PII persistence.
-- Mọi xử lý dữ liệu thật và production release cần owner duyệt. Nếu chưa được duyệt, không thay bằng demo/synthetic data; chức năng liên quan ở trạng thái unconfigured và release bị chặn.
+- Mọi xử lý dữ liệu thật và production release cần owner duyệt. Nếu chưa được duyệt, không thay nội dung production bằng dữ liệu demo/synthetic; chức năng liên quan ở trạng thái unconfigured và release bị chặn. Điều này không hạn chế synthetic fixtures trong isolated tests theo chính sách ở đầu README.
 
 ## 8. Nguồn và tài liệu kỹ thuật
 

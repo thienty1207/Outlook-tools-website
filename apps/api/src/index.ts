@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { checkDatabase, createDatabase } from "@brt/db";
+import { createIdentity } from "./auth";
 import { createApp } from "./app";
 import { parseEnvironment, type AppEnvironment } from "./config/env";
 
@@ -9,7 +10,9 @@ export function startApi(environment: AppEnvironment = parseEnvironment()) {
   }
 
   const database = createDatabase(environment.DATABASE_URL);
+  const auth = createIdentity(database.db, environment);
   const app = createApp({
+    auth,
     checkDatabase: () => checkDatabase(database.db),
     staticRoot: resolve(import.meta.dir, "../../web/dist")
   });

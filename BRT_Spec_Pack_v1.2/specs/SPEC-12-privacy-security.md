@@ -7,7 +7,7 @@
 
 Đọc [README](../README.md) trước. Các quyết định chi tiết trong SPEC là đề xuất kỹ thuật cho agent, không phải chính sách khách sạn đã duyệt. Không tự mở rộng scope hoặc bypass release gates.
 
-**Quy tắc dữ liệu:** Tuân thủ [chính sách dữ liệu toàn dự án](../README.md#no-mock-business-data); không có demo mode hoặc dữ liệu giả. Bản ghi thật chỉ được xử lý sau khi owner duyệt nguồn, môi trường và quyền truy cập.
+**Quy tắc production/test:** Production không có demo mode/fallback và chỉ xử lý dữ liệu thật sau khi owner duyệt nguồn, môi trường và quyền truy cập. TEST-12 có thể dùng synthetic security/privacy fixtures trong môi trường cô lập; không dùng PII thật, tự cleanup và không phát hành cùng app.
 
 **Host baseline (v1.2):** Đọc [README — Host environment inventory](../README.md#3a-host-environment-inventory--source-of-truth). Bootstrap dự kiến đã chuẩn bị tool; kết quả thực tế chưa xác minh. Stack giữ nguyên Svelte 5 + Hono + Bun + PostgreSQL + Drizzle; đọc README 3B về multi-app hosting, không chuyển Rust/Axum. Reuse tool đã kiểm tra, không tự cài lại OS/package hoặc thay đổi quyền/mạng. UFW mặc định không thêm allow rule, Docker published ports có thể bypass; SSH không public, cloudflared chưa cấu hình. Shared Caddy/Tunnel route explicit hostname; deny cross-app DB access, không expose admin/DB, không tự sửa host firewall hay cấp Docker group. Kiểm tra secret/PII và bảo đảm dữ liệu nghiệp vụ không được lưu ngoài chính sách.
 

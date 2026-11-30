@@ -10,14 +10,26 @@ The application must not calculate room prices, booking totals, surcharge totals
 
 ## Project-wide data policy
 
-The project must not create, commit, seed, hard-code, display, or ship fabricated business records. This includes guest names, bookings, dates, room/service codes, prices, policies, template content, payment details, and test accounts. Use business records only when they come from a real source approved by the owner. Schema-only migrations on a fresh database leave business tables empty; upgrades preserve existing approved records and never insert fabricated business rows. There is no demo mode or seed-data command. When approved source records are unavailable, show an empty or unconfigured state and block workflows that require them. Tests that need business records must read the approved source from outside Git in an isolated environment; without it, report `BLOCKED`/`NOT RUN` instead of inventing substitutes. Never commit guest, payment, or other private business records. Do not put private records in logs, browser screenshots/traces/page snapshots, test error context or reports, or build artifacts. For Playwright business-data tests, disable trace/screenshot/video and automatic page snapshots, avoid screenshot/page-snapshot matchers, and keep failure messages generic without raw business values. The runner is pinned to Playwright 1.65.0; verify snapshot suppression when upgrading. Technical sentinels and non-business validation/security payloads may appear only in tests for their specific technical purpose; they are not business records, must not be persisted or presented as application content, and must not be used to fabricate valid business examples.
+Production:
+
+- Do not use fabricated business data, seed business rows, demo accounts, guessed hotel prices/policies/templates, or fallback business content. Never put a fabricated record into production migrations, production seed commands, the production UI, or release artifacts.
+- A fresh database has no business rows. Upgrades preserve existing approved values and do not add fabricated rows. When approved data is missing, show an empty/unconfigured state and block workflows that require it.
+- No real customer, personal, payment, or other sensitive data may be committed to Git or copied into tests, logs, screenshots, traces, reports, or build artifacts.
+
+Testing:
+
+- Synthetic test fixtures and test accounts are allowed only in isolated test environments. Database integration tests use real PostgreSQL, never SQLite or an in-memory substitute.
+- Fixtures may cover property, room/service codes, dates, rates, revisions, authentication, RBAC, and other behavior under test. Use clearly synthetic values; never use actual customer or sensitive real data as a test substitute.
+- Create test rows only in the test database and automatically clean them after each test/run using transactions, teardown, or disposable databases/containers. Keep fixture builders under test-only paths; do not import them into production code.
+- Test fixtures do not belong in production migrations, production seeds, production UI, or release artifacts. Production build verification must confirm they are excluded.
+- Browser tests may disable trace/screenshot/video and page snapshots where output could expose entered values; keep logs and failure messages free of private data. Synthetic test values may be present only in isolated test outputs that are not shipped.
 
 ## Locked stack
 
 - Bun workspace and TypeScript strict
 - Svelte 5, Vite, Tailwind CSS, and shadcn-svelte conventions
 - Hono API, Zod contracts, PostgreSQL, Drizzle ORM with Bun SQL
-- Better Auth's PostgreSQL Drizzle adapter for the later identity phase
+- Better Auth's PostgreSQL Drizzle adapter for identity
 - Bun Test and Playwright Test under Bun
 - Modular monolith; the API serves the built SPA in production
 
@@ -83,18 +95,19 @@ Apply schema migrations as a separate one-off step using the migration role. Set
 | `bun run typecheck` | Run TypeScript and Svelte diagnostics |
 | `bun run lint` | Lint workspace source |
 | `bun run test:unit` | Run pure unit tests |
-| `bun run test:integration` | Build the real web artifact, then run API and adapter integration tests |
+| `bun run test:integration` | Build the real web artifact, then run API and adapter integration tests; provide both database URLs to include identity cases |
+| `bun run test:identity` | Run SPEC-03 auth tests; requires separate `BRT_TEST_DATABASE_URL` and `BRT_TEST_APP_DATABASE_URL` role URLs for one isolated loopback PostgreSQL `_test` database |
 | `bun run test:database` | Run PostgreSQL migration/schema checks; requires a pristine isolated loopback `_test` database and separate role URLs in `BRT_TEST_DATABASE_URL` and `BRT_TEST_APP_DATABASE_URL` |
-| `bun run test:e2e` | Build and test HTTP routing against the production bundle |
-| `bun run test` | Run unit, integration, and e2e suites |
+| `bun run test:e2e` | Build and test HTTP routing; requires isolated PostgreSQL `BRT_TEST_APP_DATABASE_URL` and test-only `BRT_TEST_AUTH_SECRET` |
+| `bun run test` | Run unit, integration, and e2e suites; identity cases require both role URLs and e2e requires the app URL plus test-only auth secret |
 | `bun run db:migrate` | Apply versioned schema-only migrations using separate application and migration roles |
 
 ## Configuration and data safety
 
-`.env.example` contains technical configuration placeholders only. Production startup rejects the placeholder auth secret and any auth secret shorter than 32 characters. Keep `.env`, database dumps, private hotel templates, guest data, and approved test-source files out of Git. Do not create fake business data for source code, documentation, tests, demo, or release. The API validates configuration at startup and does not return secrets or connection details from health endpoints. Server process time is UTC; business dates use `Asia/Ho_Chi_Minh` in the owning business specifications.
+`.env.example` contains technical configuration placeholders only. API startup requires `AUTH_SECRET`; production also rejects the placeholder and any secret shorter than 32 characters. Keep `.env`, database dumps, private hotel templates, and actual guest/payment/sensitive data out of Git. Synthetic fixtures may live under test-only paths and run only in isolated PostgreSQL tests with automatic cleanup; never use real customer data. Production migrations/UI/releases contain no test rows or fabricated business content. The API validates configuration at startup and does not return secrets or connection details from health endpoints. Server process time is UTC; business dates use `Asia/Ho_Chi_Minh` in the owning business specifications.
 
 The application is not deployed or publicly served by SPEC-01. Source control hosting does not enable the application; production release requires the separate release gates in the specification pack.
 
 ## Current implementation phase
 
-SPEC-01 is implemented and accepted; SPEC-02 schema/migrations are implemented with automated PostgreSQL evidence, while source-data-dependent acceptance remains blocked. Authentication flows, the 42 business functions, and deployment are not implemented. See [SPEC-01](BRT_Spec_Pack_v1.2/specs/SPEC-01-foundation.md), [SPEC-02](BRT_Spec_Pack_v1.2/specs/SPEC-02-database.md), and [TEST-02 evidence](BRT_Spec_Pack_v1.2/tests/TEST-02-database.md).
+SPEC-01 is implemented and accepted; SPEC-02 is accepted for its schema/migration scope using isolated PostgreSQL evidence. The SPEC-09 CFM-audit and SPEC-13 production-operations subcases remain deferred to those phases. SPEC-03's first auth/session/API-guard slice is in progress; the remaining identity scope, 42 business functions, and deployment are not implemented. See [SPEC-01](BRT_Spec_Pack_v1.2/specs/SPEC-01-foundation.md), [SPEC-02](BRT_Spec_Pack_v1.2/specs/SPEC-02-database.md), [TEST-02 evidence](BRT_Spec_Pack_v1.2/tests/TEST-02-database.md), and [TEST-03](BRT_Spec_Pack_v1.2/tests/TEST-03-identity.md).

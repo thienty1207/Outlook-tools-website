@@ -7,9 +7,9 @@
 
 Đọc [README](../README.md) trước. Các quyết định chi tiết trong SPEC là đề xuất kỹ thuật cho agent, không phải chính sách khách sạn đã duyệt. Không tự mở rộng scope hoặc bypass release gates.
 
-**Quy tắc dữ liệu:** Tuân thủ [chính sách dữ liệu toàn dự án](../README.md#no-mock-business-data); catalog mới để rỗng đến khi owner duyệt và staff nhập dữ liệu nguồn.
+**Quy tắc production/test:** Catalog production mới để rỗng đến khi owner duyệt và staff nhập dữ liệu nguồn. TEST-05 có thể dùng property/room/service/rate fixtures tổng hợp trong PostgreSQL test environment cô lập, tự cleanup, không dùng PII và không đưa vào production/release artifacts.
 
-**Host baseline (v1.2):** Đọc [README — Host environment inventory](../README.md#3a-host-environment-inventory--source-of-truth). Bootstrap dự kiến đã chuẩn bị tool; kết quả thực tế chưa xác minh. Stack giữ nguyên Svelte 5 + Hono + Bun + PostgreSQL + Drizzle; đọc README 3B về multi-app hosting, không chuyển Rust/Axum. Reuse tool đã kiểm tra, không tự cài lại OS/package hoặc thay đổi quyền/mạng. Catalog lưu PostgreSQL Compose; không suy luận giá hoặc code phòng từ OS. Không seed dữ liệu; không thêm Redis hay database thứ hai.
+**Host baseline (v1.2):** Đọc [README — Host environment inventory](../README.md#3a-host-environment-inventory--source-of-truth). Bootstrap dự kiến đã chuẩn bị tool; kết quả thực tế chưa xác minh. Stack giữ nguyên Svelte 5 + Hono + Bun + PostgreSQL + Drizzle; đọc README 3B về multi-app hosting, không chuyển Rust/Axum. Reuse tool đã kiểm tra, không tự cài lại OS/package hoặc thay đổi quyền/mạng. Catalog production lưu PostgreSQL Compose; không suy luận giá hoặc code phòng từ OS và không seed production data. PostgreSQL test database được phép có synthetic fixtures và phải cleanup. Không thêm Redis hay database thứ hai.
 
 ### Functional requirements
 - S04: CRUD room type theo property, canonical uppercase code, label VI/EN; code và mapping chỉ được nhập từ danh mục thật do Reservation duyệt. Code được dùng thì deactivate thay delete. Không tự tra giá phòng.

@@ -7,7 +7,7 @@
 
 Đọc [README](../README.md) trước. Các quyết định chi tiết trong SPEC là đề xuất kỹ thuật cho agent, không phải chính sách khách sạn đã duyệt. Không tự mở rộng scope hoặc bypass release gates.
 
-**Quy tắc dữ liệu:** Tuân thủ [chính sách dữ liệu toàn dự án](../README.md#no-mock-business-data); không có CFM demo hoặc fallback. CFM cần booking, catalog và template thật đã được owner duyệt; thiếu nguồn thì block generation.
+**Quy tắc production/test:** Production không có CFM demo/fallback; generation chỉ dùng booking, catalog và template đã được duyệt, thiếu nguồn thì block. TEST-09 có thể dùng synthetic fixtures trong PostgreSQL/browser test environment cô lập, tự cleanup, không dùng PII và không đưa test output vào release artifacts.
 
 **Host baseline (v1.2):** Đọc [README — Host environment inventory](../README.md#3a-host-environment-inventory--source-of-truth). Bootstrap dự kiến đã chuẩn bị tool; kết quả thực tế chưa xác minh. Stack giữ nguyên Svelte 5 + Hono + Bun + PostgreSQL + Drizzle; đọc README 3B về multi-app hosting, không chuyển Rust/Axum. Reuse tool đã kiểm tra, không tự cài lại OS/package hoặc thay đổi quyền/mạng. CFM dùng catalog/template trong PostgreSQL, chạy bằng Bun; không cần Word/PDF server hoặc Outlook API. Không đưa dữ liệu khách thật vào log hoặc test.
 

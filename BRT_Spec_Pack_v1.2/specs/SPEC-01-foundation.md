@@ -7,7 +7,7 @@
 
 Đọc [README](../README.md) trước. Các quyết định chi tiết trong SPEC là đề xuất kỹ thuật cho agent, không phải chính sách khách sạn đã duyệt. Không tự mở rộng scope hoặc bypass release gates.
 
-**Quy tắc dữ liệu:** Tuân thủ [chính sách dữ liệu toàn dự án](../README.md#no-mock-business-data); không tạo, seed, hard-code, fallback hoặc phát hành business records giả. Thiếu nguồn thật được owner duyệt thì để unconfigured và chặn flow cần dữ liệu.
+**Quy tắc production/test:** Production tuân thủ [chính sách dữ liệu toàn dự án](../README.md#no-mock-business-data): không có dữ liệu nghiệp vụ giả và thiếu nguồn được duyệt thì empty/unconfigured. Synthetic fixtures chỉ được dùng trong PostgreSQL test environment cô lập, tự cleanup, không dùng PII và không vào production artifacts.
 
 **Host baseline (v1.2):** Đọc [README — Host environment inventory](../README.md#3a-host-environment-inventory--source-of-truth). Bootstrap dự kiến đã chuẩn bị tool; kết quả thực tế chưa xác minh. Stack giữ nguyên Svelte 5 + Hono + Bun + PostgreSQL + Drizzle; đọc README 3B về multi-app hosting, không chuyển Rust/Axum. Reuse tool đã kiểm tra, không tự cài lại OS/package hoặc thay đổi quyền/mạng. Kiểm tra Bun của user (`$HOME/.bun/bin/bun` nếu PATH chưa nạp), Git, Docker Engine/Compose và dung lượng trước khi bootstrap repo. Reuse host tools; chỉ cài project dependencies và Playwright prerequisites thiếu. Không cài Node.js/npm hay Docker Desktop mặc định. Ghi phiên bản thực tế và blocker.
 

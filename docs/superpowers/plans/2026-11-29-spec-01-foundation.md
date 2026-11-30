@@ -40,7 +40,7 @@
 
 - Ruling (29/11/2026 baseline): The workspace had no `.git` metadata, so the source export check did not establish Git checkout behavior. On 30/11, the owner supplied the public GitHub repository and explicitly requested a push; a local `main` repository was initialized from the current source snapshot. The remote was empty, so the first commit is the root of history.
 - Ruling (29/11/2026 baseline): PostgreSQL was inactive and the current user was denied access to the active Docker socket. No sudo, Docker group, OS package, service, or system configuration change was attempted; the PostgreSQL-active readiness scenario remained blocked at that time.
-- Ruling: Database schema/migrations and auth flows remain owned by SPEC-02/03; SPEC-01 includes only a database client/health probe and fail-closed guards for future migrations. SPEC-02 creates schema only; no business records, demo records, or seed commands are permitted anywhere in the project.
+- Ruling recorded at implementation: Database schema/migrations and auth flows remain owned by SPEC-02/03; SPEC-01 includes only a database client/health probe and fail-closed guards for future migrations. Production SPEC-02 migrations create schema only and contain no seed/demo rows. Current policy permits synthetic business fixtures only in isolated PostgreSQL tests with cleanup.
 - Ruling: Production `AUTH_SECRET` must be non-placeholder and at least 32 characters — the committed example must never pass production validation; callers must provide a real generated secret before production use.
 - Ruling: Unknown API JSON errors include a generated UUID `requestId` and matching response header — this follows the specification pack's shared error contract and does not add a business endpoint.
 

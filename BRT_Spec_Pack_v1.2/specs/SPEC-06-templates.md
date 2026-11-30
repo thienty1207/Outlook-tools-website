@@ -7,7 +7,7 @@
 
 Đọc [README](../README.md) trước. Các quyết định chi tiết trong SPEC là đề xuất kỹ thuật cho agent, không phải chính sách khách sạn đã duyệt. Không tự mở rộng scope hoặc bypass release gates.
 
-**Quy tắc dữ liệu:** Tuân thủ [chính sách dữ liệu toàn dự án](../README.md#no-mock-business-data); chỉ dùng template, payment profile và chữ ký thật đã được owner duyệt. Thiếu nguồn thì template unconfigured, không có fallback.
+**Quy tắc production/test:** Production chỉ dùng template, payment profile và chữ ký được owner duyệt; thiếu nguồn thì unconfigured, không fallback. TEST-06 có thể dùng synthetic template fixtures trong PostgreSQL test environment cô lập, tự cleanup, không dùng PII/payment thật và không vào production/release artifacts.
 
 **Host baseline (v1.2):** Đọc [README — Host environment inventory](../README.md#3a-host-environment-inventory--source-of-truth). Bootstrap dự kiến đã chuẩn bị tool; kết quả thực tế chưa xác minh. Stack giữ nguyên Svelte 5 + Hono + Bun + PostgreSQL + Drizzle; đọc README 3B về multi-app hosting, không chuyển Rust/Axum. Reuse tool đã kiểm tra, không tự cài lại OS/package hoặc thay đổi quyền/mạng. Nunjucks là dependency repo; template chính thức phải do Reservation cung cấp và duyệt. Không cần LibreOffice/office server hoặc dịch vụ tạo PDF cho v1.
 

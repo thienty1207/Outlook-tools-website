@@ -1,13 +1,27 @@
 import { Hono, type Context } from "hono";
 import { extname, isAbsolute, relative, resolve, sep } from "node:path";
+import type { Identity } from "./auth";
 
 export interface AppDependencies {
   checkDatabase: () => Promise<void>;
+  auth?: Identity;
   staticRoot?: string;
+}
+
+function apiFailure(
+  context: Context,
+  status: 401 | 503,
+  code: "UNAUTHENTICATED" | "AUTH_UNAVAILABLE",
+  message: string,
+) {
+  const requestId = crypto.randomUUID();
+  context.header("X-Request-Id", requestId);
+  return context.json({ error: { code, message }, requestId }, status);
 }
 
 export function createApp(dependencies: AppDependencies) {
   const app = new Hono();
+  const identity = dependencies.auth;
   const staticRoot = resolve(
     dependencies.staticRoot ?? resolve(import.meta.dir, "../../web/dist")
   );
@@ -27,6 +41,59 @@ export function createApp(dependencies: AppDependencies) {
       return context.json({ status: "unavailable" as const }, 503);
     }
   });
+
+  app.all("/api/auth/*", (context) => {
+    if (!identity) {
+      return apiFailure(context, 503, "AUTH_UNAVAILABLE", "Authentication is unavailable");
+    }
+    return identity.handler(context.req.raw);
+  });
+
+  const getSession = async (context: Context) => {
+    if (!identity) return { kind: "unavailable" as const };
+    try {
+      const session = await identity.api.getSession({ headers: context.req.raw.headers });
+      return session ? { kind: "authenticated" as const, session } : { kind: "anonymous" as const };
+    } catch {
+      return { kind: "unavailable" as const };
+    }
+  };
+
+  const requireIdentity = async (context: Context, next: () => Promise<void>) => {
+    const result = await getSession(context);
+    if (result.kind === "unavailable") {
+      return apiFailure(context, 503, "AUTH_UNAVAILABLE", "Authentication is unavailable");
+    }
+    if (result.kind === "anonymous") {
+      return apiFailure(context, 401, "UNAUTHENTICATED", "Authentication required");
+    }
+    await next();
+  };
+
+  app.get("/api/me", async (context) => {
+    const result = await getSession(context);
+    if (result.kind === "unavailable") {
+      return apiFailure(context, 503, "AUTH_UNAVAILABLE", "Authentication is unavailable");
+    }
+    if (result.kind === "anonymous") {
+      return apiFailure(context, 401, "UNAUTHENTICATED", "Authentication required");
+    }
+
+    const role = result.session.user.role;
+    if (role !== "user" && role !== "editor" && role !== "admin") {
+      return apiFailure(context, 503, "AUTH_UNAVAILABLE", "Authentication is unavailable");
+    }
+    return context.json({
+      id: result.session.user.id,
+      displayName: result.session.user.name,
+      role,
+    });
+  });
+
+  app.use("/api/kb", requireIdentity);
+  app.use("/api/kb/*", requireIdentity);
+  app.use("/api/cfm", requireIdentity);
+  app.use("/api/cfm/*", requireIdentity);
 
   const apiNotFound = (context: Context) => {
     const requestId = crypto.randomUUID();

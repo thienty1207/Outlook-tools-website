@@ -3,9 +3,12 @@ import { SQL } from "bun";
 import { writeFile, rm, mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
 import { migrate } from "drizzle-orm/bun-sql/migrator";
+import { createDatabase } from "../src/client";
 import { migrationLockName } from "../src/migrate";
+import { properties, serviceCodes, serviceRateRevisions } from "../src/schema";
 
 const migrationUrl = Bun.env.BRT_TEST_DATABASE_URL;
 const appUrl = Bun.env.BRT_TEST_APP_DATABASE_URL;
@@ -30,6 +33,34 @@ const businessTables = [
 
 let migrationClient: SQL;
 let appClient: SQL;
+let testDatabaseOpened = false;
+
+type ReservedClient = Awaited<ReturnType<InstanceType<typeof SQL>["reserve"]>>;
+
+function postgresCode(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null || !("code" in error)) return undefined;
+  const postgresError = error as { code?: unknown; errno?: unknown };
+  if (typeof postgresError.errno === "string") return postgresError.errno;
+  return typeof postgresError.code === "string" ? postgresError.code : undefined;
+}
+
+async function expectPostgresFailure(
+  client: ReservedClient,
+  savepoint: string,
+  operation: () => Promise<unknown>,
+  expectedCode: string,
+): Promise<void> {
+  await client.unsafe(`SAVEPOINT ${savepoint}`);
+  let failure: unknown;
+  try {
+    await operation();
+  } catch (error) {
+    failure = error;
+  }
+  expect(postgresCode(failure)).toBe(expectedCode);
+  await client.unsafe(`ROLLBACK TO SAVEPOINT ${savepoint}`);
+  await client.unsafe(`RELEASE SAVEPOINT ${savepoint}`);
+}
 
 function validateLocalTestUrl(raw: string | undefined, variableName: string): URL {
   if (!raw) throw new Error(`${variableName} is required for the isolated PostgreSQL test.`);
@@ -121,10 +152,15 @@ beforeAll(() => {
   }
   migrationClient = new SQL(migrationUrl!);
   appClient = new SQL(appUrl!);
+  testDatabaseOpened = true;
 });
 
 afterAll(async () => {
-  await Promise.all([migrationClient?.close(), appClient?.close()]);
+  try {
+    if (testDatabaseOpened) expect(await existingBusinessRowCount()).toBe(0);
+  } finally {
+    await Promise.all([migrationClient?.close(), appClient?.close()]);
+  }
 });
 
 test("invalid test database URLs produce a generic error without echoing credentials", () => {
@@ -193,6 +229,312 @@ test("T02-01: concurrent and repeated migrations on a pristine database leave bu
     SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations
   ` as Array<{ count: number }>;
   expect(Number(history[0]?.count)).toBe(1);
+});
+
+test("T02-02: duplicate room codes reject within a property and remain valid across properties", async () => {
+  const token = crypto.randomUUID();
+  const firstPropertyId = crypto.randomUUID();
+  const secondPropertyId = crypto.randomUUID();
+  const firstRoomId = crypto.randomUUID();
+  const duplicateRoomId = crypto.randomUUID();
+  const otherPropertyRoomId = crypto.randomUUID();
+  const code = `TEST-${token.slice(0, 8).toUpperCase()}`;
+  const client = await migrationClient.reserve();
+
+  try {
+    await client`BEGIN`;
+    await client`
+      INSERT INTO properties (id, code, name)
+      VALUES (${firstPropertyId}::uuid, ${`TEST-A-${token}`}, 'Synthetic test property A')
+    `;
+    await client`
+      INSERT INTO properties (id, code, name)
+      VALUES (${secondPropertyId}::uuid, ${`TEST-B-${token}`}, 'Synthetic test property B')
+    `;
+    await client`
+      INSERT INTO room_types (id, property_id, code, display_name_vi, display_name_en)
+      VALUES (${firstRoomId}::uuid, ${firstPropertyId}::uuid, ${code}, 'Synthetic room', 'Synthetic room')
+    `;
+
+    await expectPostgresFailure(
+      client,
+      "duplicate_room_code",
+      () => client`
+        INSERT INTO room_types (id, property_id, code, display_name_vi, display_name_en)
+        VALUES (${duplicateRoomId}::uuid, ${firstPropertyId}::uuid, ${code}, 'Duplicate test room', 'Duplicate test room')
+      `,
+      "23505",
+    );
+
+    await client`
+      INSERT INTO room_types (id, property_id, code, display_name_vi, display_name_en)
+      VALUES (${otherPropertyRoomId}::uuid, ${secondPropertyId}::uuid, ${code}, 'Synthetic room', 'Synthetic room')
+    `;
+    const rows = await client`
+      SELECT property_id::text AS property_id
+      FROM room_types
+      WHERE code = ${code}
+      ORDER BY property_id
+    ` as Array<{ property_id: string }>;
+    expect(rows).toHaveLength(2);
+    expect(rows.map((row) => row.property_id).sort()).toEqual(
+      [firstPropertyId, secondPropertyId].sort(),
+    );
+  } finally {
+    await client`ROLLBACK`;
+    await client.release();
+  }
+});
+
+test("T02-03: only one concurrent overlapping approval commits", async () => {
+  const token = crypto.randomUUID();
+  const propertyId = crypto.randomUUID();
+  const topicId = crypto.randomUUID();
+  const userId = `test-admin-${token}`;
+  const firstRevisionId = crypto.randomUUID();
+  const secondRevisionId = crypto.randomUUID();
+  const topicKey = `test-topic-${token}`;
+  const firstClient = await migrationClient.reserve();
+  const secondClient = await migrationClient.reserve();
+
+  const cleanupFixtures = async () => {
+    const cleanup = await migrationClient.reserve();
+    try {
+      await cleanup`BEGIN`;
+      await cleanup`ALTER TABLE public.content_revisions DISABLE TRIGGER content_revisions_immutable_approved`;
+      await cleanup`DELETE FROM content_revisions WHERE id = ${firstRevisionId}::uuid`;
+      await cleanup`DELETE FROM content_revisions WHERE id = ${secondRevisionId}::uuid`;
+      await cleanup`ALTER TABLE public.content_revisions ENABLE TRIGGER content_revisions_immutable_approved`;
+      await cleanup`DELETE FROM knowledge_topics WHERE id = ${topicId}::uuid`;
+      await cleanup`DELETE FROM properties WHERE id = ${propertyId}::uuid`;
+      await cleanup`DELETE FROM "user" WHERE id = ${userId}`;
+      await cleanup`COMMIT`;
+    } catch (error) {
+      await cleanup`ROLLBACK`;
+      throw error;
+    } finally {
+      await cleanup.release();
+    }
+  };
+
+  try {
+    await migrationClient`
+      INSERT INTO "user" (id, name, email, role)
+      VALUES (${userId}, 'Synthetic test admin', ${`test-admin-${token}@example.invalid`}, 'admin')
+    `;
+    await migrationClient`
+      INSERT INTO properties (id, code, name)
+      VALUES (${propertyId}::uuid, ${`TEST-${token}`}, 'Synthetic test property')
+    `;
+    await migrationClient`
+      INSERT INTO knowledge_topics (id, property_id, topic_key)
+      VALUES (${topicId}::uuid, ${propertyId}::uuid, ${topicKey})
+    `;
+    for (const [id, revision, from, to] of [
+      [firstRevisionId, 1, "2032-05-01", "2032-05-06"],
+      [secondRevisionId, 2, "2032-05-03", "2032-05-08"],
+    ] as const) {
+      await migrationClient`
+        INSERT INTO content_revisions (
+          id, property_id, topic_key, locale, label, content_type, body,
+          effective_from, effective_to, status, revision
+        ) VALUES (
+          ${id}::uuid, ${propertyId}::uuid, ${topicKey}, 'en', 'Synthetic test label',
+          'INFO', 'Synthetic test-only revision body', ${from}::date, ${to}::date, 'DRAFT', ${revision}
+        )
+      `;
+    }
+
+    await firstClient`BEGIN`;
+    await secondClient`BEGIN`;
+    await firstClient`SET application_name = 'brt_t02_03_first'`;
+    await secondClient`SET application_name = 'brt_t02_03_second'`;
+    await firstClient`
+      UPDATE content_revisions
+      SET status = 'APPROVED', approved_by = ${userId}, approved_at = now()
+      WHERE id = ${firstRevisionId}::uuid
+    `;
+
+    let secondFailure: unknown;
+    let secondCompleted = false;
+    const secondApproval = secondClient`
+      UPDATE content_revisions
+      SET status = 'APPROVED', approved_by = ${userId}, approved_at = now()
+      WHERE id = ${secondRevisionId}::uuid
+    `.then(
+      () => { secondCompleted = true; },
+      (error: unknown) => { secondFailure = error; secondCompleted = true; },
+    );
+    let secondWaitedForLock = false;
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      const waiting = await migrationClient`
+        SELECT EXISTS (
+          SELECT 1 FROM pg_stat_activity
+          WHERE application_name = 'brt_t02_03_second'
+            AND state = 'active'
+            AND wait_event_type = 'Lock'
+        ) AS waiting
+      ` as Array<{ waiting: boolean }>;
+      if (waiting[0]?.waiting) {
+        secondWaitedForLock = true;
+        break;
+      }
+      if (secondCompleted) break;
+      await Bun.sleep(10);
+    }
+    if (!secondWaitedForLock) {
+      const activity = await migrationClient`
+        SELECT application_name, state, wait_event_type, wait_event,
+               position('UPDATE content_revisions' in query) > 0 AS is_approval_update
+        FROM pg_stat_activity
+        WHERE application_name LIKE 'brt_t02_03_%'
+        ORDER BY application_name
+      ` as Array<{
+        application_name: string;
+        state: string;
+        wait_event_type: string | null;
+        wait_event: string | null;
+        is_approval_update: boolean;
+      }>;
+      throw new Error(`Concurrent approval lock wait was not observed: ${JSON.stringify(activity)}`);
+    }
+    expect(secondWaitedForLock).toBe(true);
+    await firstClient`COMMIT`;
+
+    await secondApproval;
+    expect(postgresCode(secondFailure)).toBe("23P01");
+    await secondClient`ROLLBACK`;
+
+    const approved = await migrationClient`
+      SELECT id::text AS id
+      FROM content_revisions
+      WHERE property_id = ${propertyId}::uuid
+        AND topic_key = ${topicKey}
+        AND status = 'APPROVED'
+    ` as Array<{ id: string }>;
+    expect(approved).toEqual([{ id: firstRevisionId }]);
+  } finally {
+    await Promise.allSettled([
+      firstClient`ROLLBACK`,
+      secondClient`ROLLBACK`,
+    ]);
+    await Promise.all([firstClient.release(), secondClient.release()]);
+    try {
+      await cleanupFixtures();
+    } catch { /* afterAll verifies the disposable test database has no fixture rows */ }
+  }
+});
+
+test("T02-04: invalid rate rows fail constraints and leave no partial writes", async () => {
+  const token = crypto.randomUUID();
+  const propertyId = crypto.randomUUID();
+  const serviceId = crypto.randomUUID();
+  const invalidAmountId = crypto.randomUUID();
+  const invalidWindowId = crypto.randomUUID();
+  const invalidForeignKeyId = crypto.randomUUID();
+  const client = await migrationClient.reserve();
+
+  try {
+    await client`BEGIN`;
+    await client`
+      INSERT INTO properties (id, code, name)
+      VALUES (${propertyId}::uuid, ${`TEST-${token}`}, 'Synthetic constraint test property')
+    `;
+    await client`
+      INSERT INTO service_codes (id, property_id, code, label_vi, label_en)
+      VALUES (${serviceId}::uuid, ${propertyId}::uuid, 'TEST-SERVICE', 'Synthetic service', 'Synthetic service')
+    `;
+    await expectPostgresFailure(
+      client,
+      "negative_rate",
+      () => client`
+        INSERT INTO service_rate_revisions (
+          id, service_code_id, amount_vnd, unit, effective_from, revision
+        ) VALUES (${invalidAmountId}::uuid, ${serviceId}::uuid, -1, 'PER_NIGHT', '2030-01-01', 1)
+      `,
+      "23514",
+    );
+    await expectPostgresFailure(
+      client,
+      "invalid_effective_window",
+      () => client`
+        INSERT INTO service_rate_revisions (
+          id, service_code_id, amount_vnd, unit, effective_from, effective_to, revision
+        ) VALUES (${invalidWindowId}::uuid, ${serviceId}::uuid, 1000, 'PER_NIGHT', '2030-01-01', '2030-01-01', 1)
+      `,
+      "23514",
+    );
+    await expectPostgresFailure(
+      client,
+      "missing_service_foreign_key",
+      () => client`
+        INSERT INTO service_rate_revisions (
+          id, service_code_id, amount_vnd, unit, effective_from, revision
+        ) VALUES (${invalidForeignKeyId}::uuid, ${crypto.randomUUID()}::uuid, 1000, 'PER_NIGHT', '2030-01-01', 1)
+      `,
+      "23503",
+    );
+
+    for (const id of [invalidAmountId, invalidWindowId, invalidForeignKeyId]) {
+      const rows = await client`
+        SELECT count(*)::int AS count FROM service_rate_revisions WHERE id = ${id}::uuid
+      ` as Array<{ count: number }>;
+      expect(Number(rows[0]?.count)).toBe(0);
+    }
+  } finally {
+    await client`ROLLBACK`;
+    await client.release();
+  }
+});
+
+test("T02-05: Drizzle preserves synthetic BIGINT VND and DATE values across timezone settings", async () => {
+  const token = crypto.randomUUID();
+  const propertyId = crypto.randomUUID();
+  const serviceId = crypto.randomUUID();
+  const revisionId = crypto.randomUUID();
+  const database = createDatabase(migrationUrl!);
+  const amountVnd = 999_999_999_999n;
+  const effectiveFrom = "2030-03-10";
+
+  try {
+    await database.db.transaction(async (transaction) => {
+      await transaction.execute(sql`SET LOCAL TIME ZONE 'Pacific/Honolulu'`);
+      await transaction.insert(properties).values({
+        id: propertyId,
+        code: `TEST-${token}`,
+        name: "Synthetic serialization test property",
+      });
+      await transaction.insert(serviceCodes).values({
+        id: serviceId,
+        propertyId,
+        code: "TEST-SERVICE",
+        labelVi: "Synthetic service",
+        labelEn: "Synthetic service",
+      });
+      await transaction.insert(serviceRateRevisions).values({
+        id: revisionId,
+        serviceCodeId: serviceId,
+        amountVnd,
+        unit: "PER_NIGHT",
+        effectiveFrom,
+        revision: 1,
+      });
+      const [stored] = await transaction
+        .select({ amountVnd: serviceRateRevisions.amountVnd, effectiveFrom: serviceRateRevisions.effectiveFrom })
+        .from(serviceRateRevisions)
+        .where(eq(serviceRateRevisions.id, revisionId));
+
+      expect(typeof stored?.amountVnd).toBe("bigint");
+      expect(stored?.amountVnd).toBe(amountVnd);
+      expect(stored?.effectiveFrom).toBe(effectiveFrom);
+
+      await transaction.delete(serviceRateRevisions).where(eq(serviceRateRevisions.id, revisionId));
+      await transaction.delete(serviceCodes).where(eq(serviceCodes.id, serviceId));
+      await transaction.delete(properties).where(eq(properties.id, propertyId));
+    });
+  } finally {
+    await database.close();
+  }
 });
 
 test("T02-02 and T02-04: PostgreSQL exposes the required unique, FK, and value constraints", async () => {
