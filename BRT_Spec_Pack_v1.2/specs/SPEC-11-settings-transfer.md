@@ -7,6 +7,8 @@
 
 Đọc [README](../README.md) trước. Các quyết định chi tiết trong SPEC là đề xuất kỹ thuật cho agent, không phải chính sách khách sạn đã duyệt. Không tự mở rộng scope hoặc bypass release gates.
 
+**Quy tắc dữ liệu:** Tuân thủ [chính sách dữ liệu toàn dự án](../README.md#no-mock-business-data); import/export chỉ chạy trên nguồn cấu hình thật đã được owner duyệt, trong môi trường được phép.
+
 **Host baseline (v1.2):** Đọc [README — Host environment inventory](../README.md#3a-host-environment-inventory--source-of-truth). Bootstrap dự kiến đã chuẩn bị tool; kết quả thực tế chưa xác minh. Stack giữ nguyên Svelte 5 + Hono + Bun + PostgreSQL + Drizzle; đọc README 3B về multi-app hosting, không chuyển Rust/Axum. Reuse tool đã kiểm tra, không tự cài lại OS/package hoặc thay đổi quyền/mạng. Restic/rsync là host tools dự kiến, không có backup target/schedule. Export nghiệp vụ không thay thế backup PostgreSQL; không sao lưu vào cùng SSD như bản duy nhất.
 
 ### Functional requirements

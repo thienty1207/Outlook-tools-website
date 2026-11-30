@@ -2,21 +2,32 @@
 
 **Project specification pack · v1.2 · 28/11/2026**  
 **Trạng thái (30/11/2026):** SPEC-01 implementation và acceptance hoàn tất; TEST-01 T01-01–T01-07 PASS (T01-07 là scoped review); SPEC-02–13 chưa triển khai; chưa benchmark hoặc deploy.  
+**Cập nhật 30/11/2026:** Áp dụng chính sách cấm mock business data trên toàn bộ project; xem [quy tắc dữ liệu toàn dự án](#no-mock-business-data) và [evidence cập nhật](../docs/execution/no-mock-business-data-2026-11-30.md).
 **Ngôn ngữ:** tài liệu tiếng Việt; code, identifiers và commit message nên dùng tiếng Anh.
 
 ## 1. Mục tiêu
 
-BRT là công cụ hỗ trợ Reservation soạn email và thư booking confirmation (CFM), không phải booking engine, pricing engine hay hệ thống quản lý đặt phòng. Nhân viên vẫn đọc và gửi thư thủ công qua Outlook. BRT dùng quy tắc xác định, mẫu, từ điển và nội dung được duyệt; không cần AI API, không tự xác nhận booking. Public URL cho truy cập từ xa, nhưng nội dung nghiệp vụ phải đăng nhập. Demo public chỉ sử dụng dữ liệu giả lập.
+BRT là công cụ hỗ trợ Reservation soạn email và thư booking confirmation (CFM), không phải booking engine, pricing engine hay hệ thống quản lý đặt phòng. Nhân viên vẫn đọc và gửi thư thủ công qua Outlook. BRT dùng quy tắc xác định, mẫu, từ điển và nội dung được duyệt; không cần AI API, không tự xác nhận booking. Public URL cho truy cập từ xa, nhưng nội dung nghiệp vụ phải đăng nhập. Dự án không có demo public hay demo mode.
 
 **Hai luồng chính:**
 
-1. Smart Email Composer: đọc mail Outlook → chọn từ khóa EXB/BF/child policy → điền context → generate → review/edit → copy Outlook.
-2. Quick CFM: nhập `Guest A 3-4/1/2027 DKS 1200k/đêm EXB` → parse → review/bổ sung → generate theo mẫu Resort/Villa EN/VI → copy Outlook. DKS là code ví dụ, EXB là service code, giá phòng 1.200.000 VND/đêm do nhân viên nhập. Giá phụ thu lấy từ catalog đã cấu hình. BRT chỉ nhận diện, kiểm tra hợp lệ, chuẩn hóa định dạng và chèn dữ liệu vào template; không tự suy diễn hoặc tạo dữ liệu còn thiếu.
+1. Smart Email Composer: nhân viên đọc email đang xử lý → chọn topic từ Knowledge Base đã duyệt → điền context → generate → review/edit → copy Outlook.
+2. Quick CFM: nhân viên nhập thông tin từ booking đang xử lý → parse → review/bổ sung → chọn một trong bốn mẫu CFM đã được duyệt → copy Outlook. Giá phòng do nhân viên nhập trực tiếp; giá phụ thu lấy từ catalog đã cấu hình và được duyệt. BRT chỉ nhận diện, kiểm tra hợp lệ, chuẩn hóa định dạng và chèn dữ liệu vào template; không tự suy diễn hoặc tạo dữ liệu còn thiếu.
+
+## Quy tắc dữ liệu toàn dự án <a id="no-mock-business-data"></a>
+
+**Cấm dữ liệu nghiệp vụ giả trên toàn bộ dự án.** Không tạo, seed, hard-code, hiển thị, đóng gói hay phát hành mock, sample, demo, synthetic hoặc fallback records. Quy tắc này áp dụng cho mã nguồn, spec, UI, database, migration, test, CI, screenshot, tài liệu và release. Không dùng tên khách, booking, ngày, mã phòng/dịch vụ, giá, chính sách, template text, thông tin thanh toán hay tài khoản được bịa làm nội dung minh họa hoặc test.
+
+- Chỉ dùng dữ liệu nghiệp vụ từ nguồn thật đã được owner duyệt. Không đưa guest/payment/private business records vào Git, fixture, log, screenshot, trace hoặc artefact build.
+- Migration chỉ tạo/cập nhật schema, không insert business rows. Database mới sau migrate phải rỗng về dữ liệu nghiệp vụ; không có lệnh seed hoặc demo mode.
+- Khi thiếu dữ liệu được duyệt, UI thể hiện empty/unconfigured state và chặn chức năng cần dữ liệu đó; không tự điền giá trị mặc định hoặc fallback.
+- Test cần business records phải đọc bản ghi thật từ nguồn được owner duyệt, ngoài repository và trong môi trường cô lập. Nếu không có nguồn hoặc quyền phù hợp, ghi `BLOCKED`/`NOT RUN`, không dựng dữ liệu thay thế.
+- Technical sentinel và security/validation payload không chứa bản ghi nghiệp vụ chỉ được dùng trong test kỹ thuật đúng mục đích; không được persist hoặc hiển thị như nội dung ứng dụng, và không được dùng để dựng ví dụ business hợp lệ.
 
 ### Ranh giới nghiệp vụ bắt buộc
 
 - Không triển khai tính toán giá phòng, tổng tiền booking, tổng phụ thu, thuế/VAT, chiết khấu hoặc công nợ; không nhân đơn giá với số đêm/số lượng và không cộng gộp khoản tiền.
-- Giá phòng là giá nhân viên nhập trực tiếp và xác nhận. Giá dịch vụ phụ thu là đơn giá đã duyệt trong catalog. BRT có thể chuẩn hóa cách viết số tiền (ví dụ `1200k` thành `1200000`) nhưng chỉ để biểu diễn cùng một giá trị, không tạo hay tính ra giá mới.
+- Giá phòng là giá nhân viên nhập trực tiếp và xác nhận. Giá dịch vụ phụ thu là đơn giá đã duyệt trong catalog. BRT chỉ được chuẩn hóa cách hiển thị một giá trị nhân viên đã nhập rõ; không tạo hay tính ra giá mới.
 - Nếu template đang dùng yêu cầu tổng tiền hoặc một khoản tiền khác, chỉ nhận giá trị nhân viên nhập trực tiếp; kiểm tra và chuẩn hóa định dạng nhưng giữ nguyên giá trị số khi chèn. Nếu chưa có giá trị, báo thiếu trường và không cho thư ở trạng thái sẵn sàng; tuyệt đối không tự tính hoặc điền mặc định. Không bổ sung module/field tài chính ngoài phạm vi 42 chức năng.
 - Parser không đoán giá, mã, số lượng hay thông tin thiếu. Số đêm chỉ có thể được xác định từ ngày đến/ngày đi hợp lệ theo grammar đã duyệt; không dùng số đêm để tính tiền.
 
@@ -67,7 +78,7 @@ flowchart TD
 
 - Hono và Svelte chung origin. Không Vite dev server ở production.
 - Không publish 5432/SSH trực tiếp Internet. Laptop phải luôn có điện/mạng; mất điện/mạng = downtime. Không hứa uptime SLA.
-- Dùng mạng cá nhân được phép, không tunnel từ mạng khách sạn khi chưa duyệt. Không đưa PII, payment details thật vào demo hoặc AI coding tools. Cần hotel signoff cho hạ tầng, proxy, dữ liệu, bảo mật và quyền triển khai trước production.
+- Dùng mạng cá nhân được phép, không tunnel từ mạng khách sạn khi chưa duyệt. Không đưa PII, payment details hoặc nội dung nghiệp vụ vào Git hay AI coding tools. Chỉ xử lý trên ứng dụng khi nguồn dữ liệu và hạ tầng được owner phê duyệt.
 
 ## 3A. Host environment inventory — source of truth
 
@@ -163,7 +174,7 @@ Run sudo commands only with owner's authorization; if privilege unavailable, rec
 - Public route: named Tunnel → `http://caddy:8080` with explicit hostname routes → BRT `app:3000`. Preserve trusted public Host, configure APP_ORIGIN and forwarded HTTPS correctly; no wildcard fallback, unmatched host returns 404. Do not expose Caddy admin API, Docker socket, DB or monitoring dashboards. Caddy and cloudflared share an ingress network; Caddy joins app-specific ingress networks (unique aliases, e.g. `brt-app`); only app/migrator and PostgreSQL join private DB network. A shared DB network may be used with role isolation; never claim network-level tenant isolation for shared DB. No public host ports; local dev loopback only.
 - Production DB defaults to shared PostgreSQL instance; `brt_db` and distinct least-privilege login/migration roles, revoke unintended PUBLIC CONNECT on app DBs and schema CREATE, explicitly grant intended roles. No superuser or other app credentials in BRT. Other apps must have separate DB/roles; stronger isolation may require dedicated instance. Dev/test use separate PostgreSQL instance or isolated environment, not production. Migration and backups scoped to BRT DB; preserve other apps and volumes. Never `docker compose down -v` on shared/production infrastructure.
 - Pin images and Bun lockfile, restart policies, healthchecks, non-root app; set bounded app connection pool (start 5, tune), log rotation and cache budget. Check actual available RAM/disk before builds/deploys; 75 GB Ubuntu allocation, 16 GB RAM. Target >=10 GiB free before deploy/build (proposed guardrail); if insufficient, stop/report, do not blindly prune shared images or delete volumes. Monitor aggregate CPU/RAM/disk and per-app stats; backup encrypted off-host, restore test separately. No promise of website count or uptime. Expand SSD allocation if needed.
-- Uptime Kuma recommended private; Portainer optional private only, privileged; never publish admin dashboards through public tunnel. No Redis/Valkey, Kafka, RabbitMQ, Nginx, Kubernetes or Rust dependency for BRT. GitHub Actions validates code; manual approved release, no public SSH. Real hotel data only with explicit hotel authorization; public demo synthetic-only.
+- Uptime Kuma recommended private; Portainer optional private only, privileged; never publish admin dashboards through public tunnel. No Redis/Valkey, Kafka, RabbitMQ, Nginx, Kubernetes or Rust dependency for BRT. GitHub Actions validates code; manual approved release, no public SSH. Chỉ dùng dữ liệu nghiệp vụ khi owner duyệt; không cung cấp public demo hoặc demo mode.
 - Suggested layout: `~/baron/infrastructure/compose.yaml`, `~/baron/infrastructure/caddy/`, `~/baron/projects/BRT/`, `~/baron/projects/<other-app>/`, `~/baron/backups/`, `~/baron/logs/`. Domain/credentials/ports/paths are examples until verified and approved.
 
 ## 4. Thứ tự triển khai và file index
@@ -173,7 +184,7 @@ Run sudo commands only with owner's authorization; if privilege unavailable, rec
 | ID | Specification | Test plan | Depends on | Scope |
 |---|---|---|---|---|
 | 01 | [Khởi tạo monorepo và development workflow](specs/SPEC-01-foundation.md) | [TEST-01](tests/TEST-01-foundation.md) | Không | Nền tảng kỹ thuật (bổ sung) |
-| 02 | [Schema, migration và dữ liệu mẫu](specs/SPEC-02-database.md) | [TEST-02](tests/TEST-02-database.md) | 01 | Hạ tầng dữ liệu cho S01–S15, R01–R12, C01–C15 (không phải owner chức năng) |
+| 02 | [Schema và migration (không seed dữ liệu)](specs/SPEC-02-database.md) | [TEST-02](tests/TEST-02-database.md) | 01 | Hạ tầng dữ liệu cho S01–S15, R01–R12, C01–C15 (không phải owner chức năng) |
 | 03 | [Đăng nhập, session và RBAC](specs/SPEC-03-identity.md) | [TEST-03](tests/TEST-03-identity.md) | 01, 02 | S15 (quyền); yêu cầu public bổ sung |
 | 04 | [Knowledge Base, chính sách và workflow duyệt](specs/SPEC-04-knowledge-base.md) | [TEST-04](tests/TEST-04-knowledge-base.md) | 02, 03 | S01, S02, S05, S06, S07 |
 | 05 | [Danh mục phòng, dịch vụ và giá phụ thu](specs/SPEC-05-catalog.md) | [TEST-05](tests/TEST-05-catalog.md) | 02, 03, 04 | S03, S04 |
@@ -236,7 +247,7 @@ Run sudo commands only with owner's authorization; if privilege unavailable, rec
 ## 6. Coding agent contract
 
 1. Đọc toàn bộ README (đặc biệt mục 3A) và SPEC/TEST liên quan trước khi code; chạy host preflight trên đúng máy nếu có quyền, không tự cài lại tool đã có. Kiểm tra repo hiện tại; không xóa công việc đã có. Nếu repo trống, khởi tạo theo SPEC-01. Tạo implementation plan và báo assumptions/blockers.
-2. Làm từng SPEC theo thứ tự dependency; thêm test executable tương ứng (test Markdown là contract, không phải code). Chạy test thực tế và ghi status từng test ID. Không mock PostgreSQL để thay thế integration; không gọi tài nguyên thật/production trong test. Không tự sửa tiêu chí để pass.
+2. Làm từng SPEC theo thứ tự dependency; thêm test executable tương ứng (test Markdown là contract, không phải code). Chạy test thực tế và ghi status từng test ID. Không dùng database giả thay PostgreSQL cho integration; không gọi tài nguyên thật/production trong test. Không tạo mock business data; chỉ dùng nguồn thật đã được owner duyệt ở ngoài Git trong môi trường cô lập, nếu thiếu nguồn thì ghi `BLOCKED`/`NOT RUN`. Không tự sửa tiêu chí để pass.
 3. Hợp đồng API chung: JSON, same-origin, authenticated trừ health/login/landing; Zod validate server. HTTP 400 malformed, 401 unauthenticated, 403 unauthorized/CSRF, 404 unknown, 409 conflict, 422 business validation, 429 rate limit, 500 generic, 503 not ready. Error `{error:{code,message,issues?:[{field,code,message}]},requestId}`; không echo raw PII. Generate blocked có thể trả 422 kèm draft safe chỉ trong response no-store, UI không copy khi ready=false.
 4. Business logic thuần deterministic; user input không tin cậy, no arbitrary templates/code execution. BRT chỉ hỗ trợ soạn email/CFM, không phải booking/pricing engine; tuyệt đối không tính giá phòng, tổng booking/phụ thu, thuế/VAT, chiết khấu hoặc công nợ. Giá phòng do nhân viên nhập; giá dịch vụ lấy từ catalog đã duyệt. Chỉ validate, chuẩn hóa định dạng và chèn giá trị có nguồn rõ vào template; parser không suy diễn hay tự điền dữ liệu thiếu. Nếu field tiền bắt buộc thiếu, trả missing field và không ready. Policy/price/template version có approval & effective date; thiếu hoặc mơ hồ phải báo rõ. Giá VND integer, dates ISO DATE, timezone business Asia/Ho_Chi_Minh. Không tự bịa số tiền, tên phòng, điều khoản, mã xác nhận.
 5. Cấu trúc repo đề xuất:
@@ -260,19 +271,19 @@ README.md
 ### Prompt khởi động (copy cho AI coding agent)
 
 ```text
-Read README.md and every SPEC/TEST pair. Implement BRT incrementally in dependency order, starting SPEC-01 and TEST-01. Preserve the chosen stack, 42-function scope, security constraints, and synthetic-only demo. First read section 3A, inspect the actual host and existing repository, reuse verified installed tools, report missing prerequisites without reinstalling or modifying the OS automatically, list assumptions and blockers, and propose the implementation plan. For each spec, implement production code and executable tests, run them, report actual evidence per test ID, and keep manual gates NOT RUN until verified. Do not invent hotel policies, prices, bank details, templates, user credentials or test results. Do not deploy, push, or expose a service without explicit approval. Do not start the next spec with failing prerequisite automated tests unless the owner accepts the blocker.
+Read README.md and every SPEC/TEST pair. Implement BRT incrementally in dependency order, starting SPEC-01 and TEST-01. Preserve the chosen stack, 42-function scope, and security constraints. Never create or use mock, sample, demo, synthetic, or fallback business records anywhere in the project. First read section 3A, inspect the actual host and existing repository, reuse verified installed tools, report missing prerequisites without reinstalling or modifying the OS automatically, list assumptions and blockers, and propose the implementation plan. For each spec, implement production code and executable tests, run them, report actual evidence per test ID, and keep manual gates NOT RUN until verified. Business-data tests may use only real owner-approved records outside Git in an isolated environment; without that source, report BLOCKED/NOT RUN. Do not invent hotel policies, prices, bank details, templates, user credentials or test results. Do not deploy, push, or expose a service without explicit approval. Do not start the next spec with failing prerequisite automated tests unless the owner accepts the blocker.
 ```
 
 ## 7. Open decisions / release gates
 
-- Reservation xác nhận room/service dictionary, chính sách, đơn vị giá, ngày hiệu lực, biến bắt buộc, và 4 mẫu CFM. Không copy template Word thật vào AI agent/demo. Fixture EXB 1.134.000 VND chỉ minh họa, không giá production.
+- Reservation xác nhận room/service dictionary, chính sách, đơn vị giá, ngày hiệu lực, biến bắt buộc, và 4 mẫu CFM từ nguồn thật đã duyệt. Không tạo hoặc sao chép dữ liệu minh họa vào AI agent, test, repository hay môi trường demo.
 - Grammar v1, role matrix, API names, schema, limits, retention, performance target và deployment runbook là thiết kế đề xuất, cần review trước production. Không có test code chạy sẵn trong pack. Số lượng user, tải thực và uptime chưa đo.
 - Xác minh laptop/Ubuntu Desktop/Docker/driver/network; không format trước backup. Domain chưa chọn, tunnel chưa tạo. Kiểm thử Outlook rich clipboard thực tế, backup restore, HTTPS 4G, reboot/recovery, authorization, no PII persistence.
-- Mọi production real-data release cần khách sạn duyệt; nếu không được duyệt, chỉ dùng synthetic demo/development trên laptop cá nhân.
+- Mọi xử lý dữ liệu thật và production release cần owner duyệt. Nếu chưa được duyệt, không thay bằng demo/synthetic data; chức năng liên quan ở trạng thái unconfigured và release bị chặn.
 
 ## 8. Nguồn và tài liệu kỹ thuật
 
-- Phạm vi gốc: `BRT_Final_Project_Specification.pdf` (28/11/2026, trang 1–6), đặc biệt các mã R/C/S. Cập nhật OS và multi-app architecture theo bản PDF v1.2 và trao đổi mới nhất.
+- Phạm vi chức năng: `BRT_Final_Project_Specification_v1.2.pdf` (28/11/2026). Trang đính chính ở đầu file có hiệu lực từ 30/11/2026 và thay thế toàn bộ hướng dẫn demo/seed cùng dữ liệu minh họa ở các trang cũ; README này và các SPEC/TEST là nguồn hiện hành.
 - Bốn mẫu CFM Word đã đối chiếu cấu trúc bảng (không đóng gói file gốc, không sao chép bank details): Resort EN/VI, Villa EN/VI. Wording/layout phải được Reservation nghiệm thu.
 - Docs tham khảo cho agent khi triển khai: https://svelte.dev/docs/svelte/overview · https://hono.dev/docs/ · https://bun.sh/docs · https://orm.drizzle.team/docs/overview · https://www.postgresql.org/docs/ · https://www.better-auth.com/docs · https://docs.docker.com/compose/ · https://developers.cloudflare.com/tunnel/ · https://playwright.dev/docs/intro . Không coi links là bằng chứng compatibility đã test.
 

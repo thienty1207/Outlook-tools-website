@@ -7,7 +7,9 @@
 
 Đọc [README](../README.md) trước. Các quyết định chi tiết trong SPEC là đề xuất kỹ thuật cho agent, không phải chính sách khách sạn đã duyệt. Không tự mở rộng scope hoặc bypass release gates.
 
-**Host baseline (v1.2):** Đọc [README — Host environment inventory](../README.md#3a-host-environment-inventory--source-of-truth). Bootstrap dự kiến đã chuẩn bị tool; kết quả thực tế chưa xác minh. Stack giữ nguyên Svelte 5 + Hono + Bun + PostgreSQL + Drizzle; đọc README 3B về multi-app hosting, không chuyển Rust/Axum. Reuse tool đã kiểm tra, không tự cài lại OS/package hoặc thay đổi quyền/mạng. Knowledge Base chạy trên Bun/Hono/PostgreSQL đã chọn; chưa có catalog thật được bootstrap. Chỉ seed synthetic fixtures qua migration/seed, không cài search service/Redis.
+**Quy tắc dữ liệu:** Tuân thủ [chính sách dữ liệu toàn dự án](../README.md#no-mock-business-data); không seed nội dung nghiệp vụ. Khi chưa có nội dung được duyệt, Knowledge Base rỗng và các flow phụ thuộc phải bị chặn.
+
+**Host baseline (v1.2):** Đọc [README — Host environment inventory](../README.md#3a-host-environment-inventory--source-of-truth). Bootstrap dự kiến đã chuẩn bị tool; kết quả thực tế chưa xác minh. Stack giữ nguyên Svelte 5 + Hono + Bun + PostgreSQL + Drizzle; đọc README 3B về multi-app hosting, không chuyển Rust/Axum. Reuse tool đã kiểm tra, không tự cài lại OS/package hoặc thay đổi quyền/mạng. Knowledge Base chạy trên Bun/Hono/PostgreSQL đã chọn; chưa có nội dung nghiệp vụ được duyệt. Không seed dữ liệu; không cài search service/Redis.
 
 ### Functional requirements
 - S01: quản lý thông tin tiện ích/dịch vụ theo property và locale; S02: nội dung chính sách trẻ em, hoàn/hủy, thanh toán; không lấy web hoặc AI tự sinh. S05: alias Anh/Việt cho service/topic; service code canonical quản lý cùng SPEC-05.
@@ -17,7 +19,7 @@
 - Policy conditions dạng schema khai báo (min/max tuổi, số lượng, điều kiện applicable do quản trị nhập), không eval expression hoặc code; thiếu context bắt buộc thì báo thiếu, không tự chọn. Không tự dịch EN/VI; nếu thiếu locale chặn generate.
 - UI danh sách/filter theo property/locale/status, form versioned, diff draft/current, approval reason và audit metadata. Không ghi đè nội dung đã duyệt.
 ### Nghiệm thu
-User chỉ nhận đúng nội dung đã duyệt có hiệu lực; editor/admin nhìn thấy trạng thái và lý do validation; không có chính sách/giá thật trong seed.
+User chỉ nhận đúng nội dung đã duyệt có hiệu lực; editor/admin nhìn thấy trạng thái và lý do validation. Nếu chưa có chính sách hoặc giá được duyệt, trả empty/unconfigured state và chặn flow cần nội dung đó.
 
 ### Definition of done
 - Implement code + migration/contracts/UI liên quan đúng phạm vi; cập nhật README dev nếu có thay đổi thao tác.

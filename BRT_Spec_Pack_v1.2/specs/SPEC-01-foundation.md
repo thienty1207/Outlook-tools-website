@@ -7,6 +7,8 @@
 
 Đọc [README](../README.md) trước. Các quyết định chi tiết trong SPEC là đề xuất kỹ thuật cho agent, không phải chính sách khách sạn đã duyệt. Không tự mở rộng scope hoặc bypass release gates.
 
+**Quy tắc dữ liệu:** Tuân thủ [chính sách dữ liệu toàn dự án](../README.md#no-mock-business-data); không tạo, seed, hard-code, fallback hoặc phát hành business records giả. Thiếu nguồn thật được owner duyệt thì để unconfigured và chặn flow cần dữ liệu.
+
 **Host baseline (v1.2):** Đọc [README — Host environment inventory](../README.md#3a-host-environment-inventory--source-of-truth). Bootstrap dự kiến đã chuẩn bị tool; kết quả thực tế chưa xác minh. Stack giữ nguyên Svelte 5 + Hono + Bun + PostgreSQL + Drizzle; đọc README 3B về multi-app hosting, không chuyển Rust/Axum. Reuse tool đã kiểm tra, không tự cài lại OS/package hoặc thay đổi quyền/mạng. Kiểm tra Bun của user (`$HOME/.bun/bin/bun` nếu PATH chưa nạp), Git, Docker Engine/Compose và dung lượng trước khi bootstrap repo. Reuse host tools; chỉ cài project dependencies và Playwright prerequisites thiếu. Không cài Node.js/npm hay Docker Desktop mặc định. Ghi phiên bản thực tế và blocker.
 
 ### Deliverables
@@ -14,7 +16,7 @@
 - TypeScript strict; một lockfile; version dependencies pin bằng lockfile, không đoán version. Chọn các phiên bản stable tương thích Bun và Ubuntu 26.04 LTS; kiểm tra adapter Bun SQL của Drizzle và Better Auth bằng spike trước khi chốt package. Nếu không tương thích, báo blocker, đề xuất driver PostgreSQL tương thích; không tự đổi database/runtime.
 - API `GET /api/health/live` trả 200 khi process sống, `/api/health/ready` trả 200 khi DB sẵn sàng, 503 khi chưa sẵn sàng; không trả version/secrets/connection string.
 - Production: Hono phục vụ `dist` của Svelte, SPA fallback chỉ cho GET navigation không phải `/api/*`; assets có cache phù hợp, API nghiệp vụ `Cache-Control: no-store`. Dev Vite proxy `/api` đến Hono, không bypass auth.
-- Scripts thống nhất ở root: `bun run dev`, `bun run build`, `bun run typecheck`, `bun run lint`, `bun run test:unit`, `bun run test:integration`, `bun run test:e2e`, `bun run db:migrate`, `bun run db:seed:demo`.
+- Scripts thống nhất ở root: `bun run dev`, `bun run build`, `bun run typecheck`, `bun run lint`, `bun run test:unit`, `bun run test:integration`, `bun run test:e2e`, `bun run db:migrate`. Migration tạo schema, không tạo business records.
 - `.env.example` chỉ placeholder; `.env`, dumps, private templates, test artifacts chứa PII không được commit. Validate env lúc startup; fail closed nếu thiếu secret production. `APP_ORIGIN`, `DATABASE_URL`, `AUTH_SECRET`, `APP_ENV`, `PORT`; server time UTC, business timezone Asia/Ho_Chi_Minh.
 - Từ chối giá trị `AUTH_SECRET` ví dụ và secret production ngắn hơn 32 ký tự; lỗi chỉ nêu tên trường, không echo giá trị.
 

@@ -3,23 +3,24 @@
 **Linked spec:** [SPEC-05](../specs/SPEC-05-catalog.md)  
 **Status:** NOT RUN — đây là test plan cho AI coding agent, chưa phải test code hay kết quả test.  
 **Dependencies:** 02, 03, 04
+**No-mock data:** Bắt buộc theo [quy tắc dữ liệu toàn dự án](../README.md#no-mock-business-data). Không tạo business fixtures, seed records, demo payloads hoặc synthetic users; business-data tests chỉ dùng nguồn thật được owner duyệt, đặt ngoài Git và chạy trong môi trường cô lập; thiếu nguồn thì `BLOCKED`/`NOT RUN`.
 
-**Host baseline (v1.2):** Đọc [README — Host environment inventory](../README.md#3a-host-environment-inventory--source-of-truth). Bootstrap dự kiến đã chuẩn bị tool; kết quả thực tế chưa xác minh. Stack giữ nguyên Svelte 5 + Hono + Bun + PostgreSQL + Drizzle; đọc README 3B về multi-app hosting, không chuyển Rust/Axum. Reuse tool đã kiểm tra, không tự cài lại OS/package hoặc thay đổi quyền/mạng. Catalog lưu PostgreSQL Compose; không suy luận giá hoặc code phòng từ OS. Chỉ seed fixture giả lập; không thêm Redis hay database thứ hai.
+**Host baseline (v1.2):** Đọc [README — Host environment inventory](../README.md#3a-host-environment-inventory--source-of-truth). Bootstrap dự kiến đã chuẩn bị tool; kết quả thực tế chưa xác minh. Stack giữ nguyên Svelte 5 + Hono + Bun + PostgreSQL + Drizzle; đọc README 3B về multi-app hosting, không chuyển Rust/Axum. Reuse tool đã kiểm tra, không tự cài lại OS/package hoặc thay đổi quyền/mạng. Catalog lưu PostgreSQL Compose; không suy luận giá hoặc code phòng từ OS. Không seed dữ liệu; không thêm Redis hay database thứ hai.
 
 ## Setup và test implementation
 - Preflight: ghi tool versions và trạng thái môi trường theo README 3A; nếu thiếu prerequisite, ghi BLOCKED/NOT RUN cho case phụ thuộc, không fake PASS hoặc tự sửa host. Dùng môi trường test riêng, không đụng production containers/volumes.
-- Đọc spec liên kết và quy ước test trong README. Tạo fixtures giả lập, không dùng dữ liệu/mẫu/ngân hàng thật.
-- UNIT: Bun Test, pure functions. INT: Bun Test + Hono request + PostgreSQL test database riêng; migrate/seed trước, isolate data giữa case. E2E: Playwright, browser context riêng, synthetic user. SEC: automated assertions khi có thể + manual checklist. CI/OPS/PERF/MANUAL: script hoặc biên bản thực tế, không fake pass.
+- Đọc spec liên kết và quy ước test trong README. Không tạo fixture business data hoặc test user giả; bảo vệ nguồn dữ liệu được owner duyệt khỏi log và artefact. Payload validation/security chỉ là test kỹ thuật, không phải business record và không được persist.
+- UNIT: Bun Test cho logic thuần. INT: Bun Test + Hono request + PostgreSQL test database cô lập; chỉ migrate schema, không seed business rows. Mọi case cần business data phải dùng nguyên trạng nguồn thật được owner duyệt ngoài Git; thiếu nguồn thì `BLOCKED`/`NOT RUN`, không thay bằng dữ liệu tự tạo. E2E dùng tài khoản đã được owner duyệt, không tạo synthetic user. SEC: automated assertions khi có thể + manual checklist. CI/OPS/PERF/MANUAL: ghi kết quả thực tế, không fake pass.
 - Test files executable đề xuất: `tests/unit/catalog.test.ts`, `tests/integration/catalog.test.ts`, `tests/e2e/catalog.spec.ts` (chỉ tạo loại áp dụng). Không overwrite file Markdown này. Không chạy destructive tests lên production.
 
 ## Test cases
 | ID | Level | Input / thao tác | Expected result |
 |---|---|---|---|
-| T05-01 | INT | DKS có label khác ở RESORT/VILLA | Trả đúng label theo property; không dùng fallback chéo. |
-| T05-02 | INT | EXB fixture đơn giá 1134000, asOf trong/ngoài range | Trong range trả đúng đơn giá, unit và provenance; ngoài range warning/block; không tạo thành tiền. |
+| T05-01 | INT | Room code thật có label theo từng property trong catalog được duyệt | Trả đúng label theo property; không dùng fallback chéo; thiếu source thì BLOCKED. |
+| T05-02 | INT | Service rate thật trong catalog được duyệt, truy vấn trong/ngoài effective range | Trong range trả đúng đơn giá, unit và provenance; ngoài range warning/block; không tạo thành tiền. Thiếu source thì BLOCKED. |
 | T05-03 | INT | Stay qua boundary 2 rate revisions hoặc có quantity | Báo conflict; không tự chọn giá, nhân đơn giá với số đêm/số lượng, cộng phụ thu hoặc tạo tổng. |
 | T05-04 | INT | Editor tạo draft rate rồi user query | Không thấy draft; admin approve mới thấy. |
-| T05-05 | UNIT | Price -1, 1.5 VND, 1e13 VND | Reject theo giới hạn integer. |
+| T05-05 | UNIT | Kiểm tra ranh giới/ràng buộc integer theo schema đã duyệt | Giá ngoài ràng buộc bị reject; không cần tạo business record giả. |
 | T05-06 | INT | Deactivate room code đang được sử dụng | Không xóa revision; lookup mới không chọn mã inactive. |
 
 ## Gate và evidence

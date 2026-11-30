@@ -19,10 +19,9 @@
     "lint": "eslint .",
     "test": "bun run test:unit && bun run test:integration && bun run test:e2e",
     "test:unit": "bun test tests/unit",
-    "test:integration": "bun test tests/integration",
+    "test:integration": "bun run --filter @brt/web build && bun test tests/integration",
     "test:e2e": "bun run build && bun test tests/e2e/foundation.test.ts && bunx --bun playwright test",
-    "db:migrate": "bun run --filter @brt/db migrate",
-    "db:seed:demo": "bun run --filter @brt/db seed:demo"
+    "db:migrate": "bun run --filter @brt/db migrate"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

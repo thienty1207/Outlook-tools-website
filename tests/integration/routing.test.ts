@@ -1,9 +1,12 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "bun:test";
 
 const appModuleUrl = new URL("../../apps/api/src/app.ts", import.meta.url);
-const staticRoot = fileURLToPath(new URL("../fixtures/web-dist", import.meta.url));
+const builtIndexUrl = new URL("../../apps/web/dist/index.html", import.meta.url);
+const staticRoot = fileURLToPath(new URL("../../apps/web/dist", import.meta.url));
+const builtIndexHtml = existsSync(builtIndexUrl) ? readFileSync(builtIndexUrl, "utf8") : "";
+const javascriptAssetPath = builtIndexHtml.match(/src="([^"]+\.js)"/)?.[1];
 
 async function loadAppModule() {
   if (!existsSync(appModuleUrl)) return undefined;
@@ -44,7 +47,7 @@ describe("TEST-01 T01-03: API and SPA routing", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("text/html");
-    expect(await response.text()).toContain("synthetic BRT app shell");
+    expect(await response.text()).toContain("<title>BRT · Workspace</title>");
   });
 
   test("missing asset paths never receive the SPA index", async () => {
@@ -59,7 +62,7 @@ describe("TEST-01 T01-03: API and SPA routing", () => {
     const body = await response.text();
 
     expect(response.status).toBe(404);
-    expect(body).not.toContain("synthetic BRT app shell");
+    expect(body).not.toContain("<title>BRT · Workspace</title>");
   });
 
   test("built asset paths receive immutable caching", async () => {
@@ -68,9 +71,13 @@ describe("TEST-01 T01-03: API and SPA routing", () => {
     if (!api) return;
 
     const app = api.createApp({ checkDatabase: async () => undefined, staticRoot });
-    const response = await app.request("/assets/main-a1b2c3d4.js");
+    expect(javascriptAssetPath).toBeDefined();
+    if (!javascriptAssetPath) return;
+
+    const response = await app.request(javascriptAssetPath);
 
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+    expect(response.headers.get("content-type")).toContain("javascript");
   });
 });

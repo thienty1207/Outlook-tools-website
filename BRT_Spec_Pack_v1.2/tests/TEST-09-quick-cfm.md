@@ -3,19 +3,20 @@
 **Linked spec:** [SPEC-09](../specs/SPEC-09-quick-cfm.md)  
 **Status:** NOT RUN — đây là test plan cho AI coding agent, chưa phải test code hay kết quả test.  
 **Dependencies:** 03, 05, 06, 08
+**No-mock data:** Bắt buộc theo [quy tắc dữ liệu toàn dự án](../README.md#no-mock-business-data). Không tạo business fixtures, seed records, demo payloads hoặc synthetic users; business-data tests chỉ dùng nguồn thật được owner duyệt, đặt ngoài Git và chạy trong môi trường cô lập; thiếu nguồn thì `BLOCKED`/`NOT RUN`.
 
 **Host baseline (v1.2):** Đọc [README — Host environment inventory](../README.md#3a-host-environment-inventory--source-of-truth). Bootstrap dự kiến đã chuẩn bị tool; kết quả thực tế chưa xác minh. Stack giữ nguyên Svelte 5 + Hono + Bun + PostgreSQL + Drizzle; đọc README 3B về multi-app hosting, không chuyển Rust/Axum. Reuse tool đã kiểm tra, không tự cài lại OS/package hoặc thay đổi quyền/mạng. CFM dùng catalog/template trong PostgreSQL, chạy bằng Bun; không cần Word/PDF server hoặc Outlook API. Không đưa dữ liệu khách thật vào log hoặc test.
 
 ## Setup và test implementation
 - Preflight: ghi tool versions và trạng thái môi trường theo README 3A; nếu thiếu prerequisite, ghi BLOCKED/NOT RUN cho case phụ thuộc, không fake PASS hoặc tự sửa host. Dùng môi trường test riêng, không đụng production containers/volumes.
-- Đọc spec liên kết và quy ước test trong README. Tạo fixtures giả lập, không dùng dữ liệu/mẫu/ngân hàng thật.
-- UNIT: Bun Test, pure functions. INT: Bun Test + Hono request + PostgreSQL test database riêng; migrate/seed trước, isolate data giữa case. E2E: Playwright, browser context riêng, synthetic user. SEC: automated assertions khi có thể + manual checklist. CI/OPS/PERF/MANUAL: script hoặc biên bản thực tế, không fake pass.
+- Đọc spec liên kết và quy ước test trong README. Không tạo fixture business data hoặc test user giả; bảo vệ nguồn dữ liệu được owner duyệt khỏi log và artefact. Payload validation/security chỉ là test kỹ thuật, không phải business record và không được persist.
+- UNIT: Bun Test cho logic thuần. INT: Bun Test + Hono request + PostgreSQL test database cô lập; chỉ migrate schema, không seed business rows. Mọi case cần business data phải dùng nguyên trạng nguồn thật được owner duyệt ngoài Git; thiếu nguồn thì `BLOCKED`/`NOT RUN`, không thay bằng dữ liệu tự tạo. E2E dùng tài khoản đã được owner duyệt, không tạo synthetic user. SEC: automated assertions khi có thể + manual checklist. CI/OPS/PERF/MANUAL: ghi kết quả thực tế, không fake pass.
 - Test files executable đề xuất: `tests/unit/quick-cfm.test.ts`, `tests/integration/quick-cfm.test.ts`, `tests/e2e/quick-cfm.spec.ts` (chỉ tạo loại áp dụng). Không overwrite file Markdown này. Không chạy destructive tests lên production.
 
 ## Test cases
 | ID | Level | Input / thao tác | Expected result |
 |---|---|---|---|
-| T09-01 | E2E | Parse mẫu Guest A, xác nhận room rate đã nhập, chọn Resort EN, điền field thiếu, generate | Bảng đúng tên/ngày/room và room rate staff-supplied; EXB hiển thị đơn giá/unit từ catalog; không nhân rate theo số lượng/số đêm, cộng phụ thu hoặc tạo room total/booking total/tax/VAT/discount/debt; preview ready chỉ khi các field bắt buộc đã có. |
+| T09-01 | E2E | Parse booking thật từ nguồn được owner duyệt, review từng field, chọn template đã duyệt và generate | Preview chỉ hiển thị đúng giá trị nguồn; không tính room total/booking total/tax/VAT/discount/debt; ready chỉ khi field bắt buộc có dữ liệu. Thiếu source thì BLOCKED. |
 | T09-02 | INT | Tamper roomLabel, service unit rate, service revision, bank profile trong payload; gửi roomRateVnd staff-supplied hợp lệ | Reject unknown fields hoặc bỏ qua theo schema; server resolve room/service labels, service rate và revision canonical; chỉ validate/chèn roomRateVnd do staff nhập, không lấy giá phòng từ catalog. |
 | T09-03 | INT | Rate hết hạn, stay cắt 2 mức, policy thiếu context | 422 blocking; không output ready, không tự chọn/nhân/cộng rate hoặc tạo total. |
 | T09-04 | E2E | Đổi Resort sang Villa hoặc EN sang VI sau parse | Revalidate và chọn đúng template; preview cũ invalidated. |

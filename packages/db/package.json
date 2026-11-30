@@ -6,8 +6,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "migrate": "bun src/migrate.ts",
-    "seed:demo": "bun src/seed-demo.ts"
+    "migrate": "bun src/migrate.ts"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "1.7.29",

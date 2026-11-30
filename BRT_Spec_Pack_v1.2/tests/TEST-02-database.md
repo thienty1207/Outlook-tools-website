@@ -1,25 +1,26 @@
-# TEST-02 — Schema, migration và dữ liệu mẫu
+# TEST-02 — Schema và migration (không seed dữ liệu)
 
 **Linked spec:** [SPEC-02](../specs/SPEC-02-database.md)  
 **Status:** NOT RUN — đây là test plan cho AI coding agent, chưa phải test code hay kết quả test.  
 **Dependencies:** 01
+**No-mock data:** Bắt buộc theo [quy tắc dữ liệu toàn dự án](../README.md#no-mock-business-data). Không tạo business fixtures, seed records, demo payloads hoặc synthetic users; business-data tests chỉ dùng nguồn thật được owner duyệt, đặt ngoài Git và chạy trong môi trường cô lập; thiếu nguồn thì `BLOCKED`/`NOT RUN`.
 
 **Host baseline (v1.2):** Đọc [README — Host environment inventory](../README.md#3a-host-environment-inventory--source-of-truth). Bootstrap dự kiến đã chuẩn bị tool; kết quả thực tế chưa xác minh. Stack giữ nguyên Svelte 5 + Hono + Bun + PostgreSQL + Drizzle; đọc README 3B về multi-app hosting, không chuyển Rust/Axum. Reuse tool đã kiểm tra, không tự cài lại OS/package hoặc thay đổi quyền/mạng. Dùng PostgreSQL Compose shared production với brt_db và role riêng, dev/test PostgreSQL cô lập; không coi DBeaver là server DB, không cài PostgreSQL host hoặc publish 5432. Kiểm tra volume/disk 75 GB và Bun SQL adapter; chạy pg tools trong container phù hợp.
 
 ## Setup và test implementation
 - Preflight: ghi tool versions và trạng thái môi trường theo README 3A; nếu thiếu prerequisite, ghi BLOCKED/NOT RUN cho case phụ thuộc, không fake PASS hoặc tự sửa host. Dùng môi trường test riêng, không đụng production containers/volumes.
-- Đọc spec liên kết và quy ước test trong README. Tạo fixtures giả lập, không dùng dữ liệu/mẫu/ngân hàng thật.
-- UNIT: Bun Test, pure functions. INT: Bun Test + Hono request + PostgreSQL test database riêng; migrate/seed trước, isolate data giữa case. E2E: Playwright, browser context riêng, synthetic user. SEC: automated assertions khi có thể + manual checklist. CI/OPS/PERF/MANUAL: script hoặc biên bản thực tế, không fake pass.
+- Đọc spec liên kết và quy ước test trong README. Không tạo fixture business data hoặc test user giả; bảo vệ nguồn dữ liệu được owner duyệt khỏi log và artefact. Payload validation/security chỉ là test kỹ thuật, không phải business record và không được persist.
+- UNIT: Bun Test cho logic thuần. INT: Bun Test + Hono request + PostgreSQL test database cô lập; chỉ migrate schema, không seed business rows. Mọi case cần business data phải dùng nguyên trạng nguồn thật được owner duyệt ngoài Git; thiếu nguồn thì `BLOCKED`/`NOT RUN`, không thay bằng dữ liệu tự tạo. E2E dùng tài khoản đã được owner duyệt, không tạo synthetic user. SEC: automated assertions khi có thể + manual checklist. CI/OPS/PERF/MANUAL: ghi kết quả thực tế, không fake pass.
 - Test files executable đề xuất: `tests/unit/database.test.ts`, `tests/integration/database.test.ts`, `tests/e2e/database.spec.ts` (chỉ tạo loại áp dụng). Không overwrite file Markdown này. Không chạy destructive tests lên production.
 
 ## Test cases
 | ID | Level | Input / thao tác | Expected result |
 |---|---|---|---|
-| T02-01 | INT | Migrate DB rỗng hai lần; seed demo hai lần | Không lỗi; schema và số lượng seed không đổi. |
+| T02-01 | INT | Migrate DB rỗng hai lần, đếm business rows sau mỗi lần | Không lỗi; schema ổn định; các bảng nghiệp vụ vẫn rỗng, không có lệnh nạp dữ liệu. |
 | T02-02 | INT | Insert duplicate room code cùng property, cùng code khác property | Cùng property bị reject, khác property hợp lệ. |
 | T02-03 | INT | Hai approval song song với range chồng nhau | Tối đa một commit; không có 2 active revision overlap. |
-| T02-04 | INT | Price âm, effective_to <= from, FK không tồn tại | DB hoặc transactional service reject; không ghi nửa chừng. |
-| T02-05 | UNIT | Serialize VND 1200000 và date 2027-01-03 | Không mất chính xác; không đổi ngày theo timezone. |
+| T02-04 | INT | Gửi giá vi phạm ràng buộc, effective_to <= from, FK không tồn tại | DB hoặc transactional service reject; không ghi nửa chừng hay lưu business record giả. |
+| T02-05 | UNIT | Serialize giá trị VND và DATE lấy từ nguồn thật được owner duyệt | Không mất chính xác; không đổi ngày theo timezone; nếu chưa có source record thì case BLOCKED. |
 | T02-06 | SEC | Inspect schema và audit events sau generate CFM | Không có bảng/lưu payload khách hoặc derived booking amounts; service rates chỉ là đơn giá nguồn; app DB role không superuser. |
 
 ## Gate và evidence

@@ -3,6 +3,7 @@
 **Linked spec:** [SPEC-01](../specs/SPEC-01-foundation.md)  
 **Current status (30/11/2026):** T01-01–T01-07 PASS. T01-02 đã xác nhận với PostgreSQL thật trong container tạm; T01-04 được chạy lại từ Git clone sạch sau các cập nhật cuối; T01-05 có `bun audit` sạch; T01-07 là accessibility audit có phạm vi cho app shell, không phải chứng nhận tuân thủ WCAG toàn diện. Xem evidence addendum cuối tài liệu.
 **Dependencies:** Không
+**No-mock data:** Bắt buộc theo [quy tắc dữ liệu toàn dự án](../README.md#no-mock-business-data). Không tạo business fixtures, seed records, demo payloads hoặc synthetic users; business-data tests chỉ dùng nguồn thật được owner duyệt, đặt ngoài Git và chạy trong môi trường cô lập; thiếu nguồn thì `BLOCKED`/`NOT RUN`.
 
 **Ranh giới nghiệp vụ:** BRT chỉ hỗ trợ soạn email và thư CFM. Không tính giá phòng, tổng tiền booking/phụ thu, thuế, VAT, chiết khấu hoặc công nợ; không suy diễn giá hay tự tạo dữ liệu thiếu. Giá phòng do nhân viên nhập, giá phụ thu từ catalog đã cấu hình. UI foundation không thêm business workflow ngoài 42 chức năng.
 
@@ -10,8 +11,8 @@
 
 ## Setup và test implementation
 - Preflight: ghi tool versions và trạng thái môi trường theo README 3A; nếu thiếu prerequisite, ghi BLOCKED/NOT RUN cho case phụ thuộc, không fake PASS hoặc tự sửa host. Dùng môi trường test riêng, không đụng production containers/volumes.
-- Đọc spec liên kết và quy ước test trong README. Tạo fixtures giả lập, không dùng dữ liệu/mẫu/ngân hàng thật.
-- UNIT: Bun Test, pure functions. INT: Bun Test + Hono request + PostgreSQL test database riêng; migrate/seed trước, isolate data giữa case. E2E: Playwright, browser context riêng, synthetic user. SEC: automated assertions khi có thể + manual checklist. CI/OPS/PERF/MANUAL: script hoặc biên bản thực tế, không fake pass.
+- Đọc spec liên kết và quy ước test trong README. Không tạo fixture business data hoặc test user giả; bảo vệ nguồn dữ liệu được owner duyệt khỏi log và artefact. Payload validation/security chỉ là test kỹ thuật, không phải business record và không được persist.
+- UNIT: Bun Test cho logic thuần. INT: Bun Test + Hono request + PostgreSQL test database cô lập; chỉ migrate schema, không seed business rows. Mọi case cần business data phải dùng nguyên trạng nguồn thật được owner duyệt ngoài Git; thiếu nguồn thì `BLOCKED`/`NOT RUN`, không thay bằng dữ liệu tự tạo. E2E dùng tài khoản đã được owner duyệt, không tạo synthetic user. SEC: automated assertions khi có thể + manual checklist. CI/OPS/PERF/MANUAL: ghi kết quả thực tế, không fake pass.
 - Test files executable đề xuất: `tests/unit/foundation.test.ts`, `tests/integration/foundation.test.ts`, `tests/e2e/foundation.spec.ts` (chỉ tạo loại áp dụng). Không overwrite file Markdown này. Không chạy destructive tests lên production.
 
 ## Test cases
@@ -49,10 +50,10 @@ Final workspace run at that time: unit 10/10, integration 8/8, built-server HTTP
 
 | ID | Status | Command / environment evidence |
 |---|---|---|
-| T01-02 | PASS | Docker access works (`docker info`, client/server `29.10.1`). Started a temporary `postgres:16-alpine` container with no volume and loopback-only port `127.0.0.1:54329`; started the API on `127.0.0.1:4581` using a synthetic test database. `GET /api/health/live` returned HTTP 200 `{"status":"ok"}` and `GET /api/health/ready` returned HTTP 200 `{"status":"ready"}`. The container was stopped and auto-removed after the check. The existing Bun SQL outage-path test remains covered by the integration suite. |
+| T01-02 | PASS | Docker access works (`docker info`, client/server `29.10.1`). Started a temporary `postgres:16-alpine` container with no volume and loopback-only port `127.0.0.1:54329`; started the API on `127.0.0.1:4581` using an isolated database with no business rows. `GET /api/health/live` returned HTTP 200 `{"status":"ok"}` and `GET /api/health/ready` returned HTTP 200 `{"status":"ready"}`. The container was stopped and auto-removed after the check. The existing Bun SQL outage-path test remains covered by the integration suite. |
 | T01-04 | PASS | Revalidated from a fresh GitHub clone of final source commit `5d2dd3f968f32120a6c3937a85b97208b09c579f`. `bun install --frozen-lockfile`, `bun run test`, `bun run typecheck`, `bun run lint`, and `bun run build` all exit 0. `bun.lock` SHA-256 stayed `b64e3b7aa9c0ffd49591f28f93c6f0172bbee9ad1b95d07271aa88b00ec7831a`; Git working tree stayed clean after checks. |
 
-| T01-05 | PASS | `bun audit` reports 0 advisories across 283 locked packages; `bun pm untrusted` reports 0 untrusted lifecycle scripts. App/package source and production build have no credential-pattern matches, `.env` is absent, and no public source maps, dumps, private templates, or guest files were found. The only credential-pattern match across tests is synthetic auth validation data. |
+| T01-05 | PASS | `bun audit` reports 0 advisories across 283 locked packages; `bun pm untrusted` reports 0 untrusted lifecycle scripts. App/package source and production build have no credential-pattern matches, `.env` is absent, and no public source maps, dumps, private templates, or guest files were found. The only credential-pattern matches in tests are technical configuration sentinels used for auth-validation checks; no business records are present. |
 | T01-07 | PASS (scoped accessibility audit) | axe-core 4.14.0 on the production bundle, with WCAG 2.0 A/AA, WCAG 2.1 A/AA and WCAG 2.2 AA tags, found 0 violations and 0 incomplete checks in four contexts: light/dark at 1440×1000 and light/dark at 390×844, all with reduced motion enabled. Playwright also verified keyboard focus order, Enter activation of the theme control, the named workbench group and 390px reflow. This is scoped to the foundation shell; no screen-reader/device matrix or full WCAG conformance audit was performed. |
 
 Follow-up verification (30/11/2026): `bun run test` — unit 10/10, integration 8/8, built-server HTTP 1/1, Playwright 4/4; `bun run typecheck`, `bun run lint`, and `bun run build` pass. `bun audit` finds no vulnerabilities. All TEST-01 acceptance cases pass with the scoped accessibility limits recorded above; SPEC-01 acceptance is complete. SPEC-02 remains out of scope.

@@ -8,6 +8,10 @@ BRT is not a booking engine, pricing engine, or reservation management system. R
 
 The application must not calculate room prices, booking totals, surcharge totals, tax, VAT, discounts, or debt. It must not infer a price or fill in missing information. Preserve the existing 42 business functions; infrastructure work does not add business features.
 
+## Project-wide data policy
+
+The project must not create, commit, seed, hard-code, display, or ship fabricated business records. This includes guest names, bookings, dates, room/service codes, prices, policies, template content, payment details, and test accounts. Use business records only when they come from a real source approved by the owner. Database migrations create schema only and leave business tables empty; there is no demo mode or seed-data command. When approved source records are unavailable, show an empty or unconfigured state and block workflows that require them. Tests that need business records must read the approved source from outside Git in an isolated environment; without it, report `BLOCKED`/`NOT RUN` instead of inventing substitutes. Never commit guest, payment, or other private business records. Technical sentinels and non-business validation/security payloads may appear only in tests for their specific technical purpose; they are not business records, must not be persisted or presented as application content, and must not be used to fabricate valid business examples.
+
 ## Locked stack
 
 - Bun workspace and TypeScript strict
@@ -39,7 +43,7 @@ BRT_Spec_Pack_v1.2/   specifications and test contracts
 
 ## Local development
 
-Requirements: Bun 1.4.5. PostgreSQL is needed for a healthy readiness check; schema, migrations and demo data are defined in SPEC-02, not SPEC-01.
+Requirements: Bun 1.4.5. PostgreSQL is needed for a healthy readiness check. SPEC-02 defines schema and migrations only; a newly migrated database has no business records.
 
 Initial host preflight on 29/11/2026 found PostgreSQL inactive and Docker API access denied for the current user. On 30/11/2026, Docker access worked and a temporary PostgreSQL container passed the readiness check; no system settings were changed. See [the host inventory](BRT_Spec_Pack_v1.2/README.md#3a-host-environment-inventory--source-of-truth) and [TEST-01 evidence](BRT_Spec_Pack_v1.2/tests/TEST-01-foundation.md).
 
@@ -77,15 +81,14 @@ Set `DATABASE_URL` to a local or isolated test PostgreSQL instance before starti
 | `bun run typecheck` | Run TypeScript and Svelte diagnostics |
 | `bun run lint` | Lint workspace source |
 | `bun run test:unit` | Run pure unit tests |
-| `bun run test:integration` | Run API and adapter integration tests |
+| `bun run test:integration` | Build the real web artifact, then run API and adapter integration tests |
 | `bun run test:e2e` | Build and test HTTP routing against the production bundle |
 | `bun run test` | Run unit, integration, and e2e suites |
 | `bun run db:migrate` | Deliberately blocked until SPEC-02 defines migrations; opens no DB connection |
-| `bun run db:seed:demo` | Deliberately blocked until SPEC-02 defines synthetic data; writes nothing |
 
 ## Configuration and data safety
 
-`.env.example` contains placeholders only. Production startup rejects the example auth secret and any auth secret shorter than 32 characters. Keep `.env`, database dumps, private hotel templates, and guest data out of source control and test fixtures. The API validates configuration at startup and does not return secrets or connection details from health endpoints. Server process time is UTC; business dates use `Asia/Ho_Chi_Minh` in the owning business specifications.
+`.env.example` contains technical configuration placeholders only. Production startup rejects the placeholder auth secret and any auth secret shorter than 32 characters. Keep `.env`, database dumps, private hotel templates, guest data, and approved test-source files out of Git. Do not create fake business data for source code, documentation, tests, demo, or release. The API validates configuration at startup and does not return secrets or connection details from health endpoints. Server process time is UTC; business dates use `Asia/Ho_Chi_Minh` in the owning business specifications.
 
 The application is not deployed or publicly served by SPEC-01. Source control hosting does not enable the application; production release requires the separate release gates in the specification pack.
 
