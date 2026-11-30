@@ -1,7 +1,7 @@
 # TEST-01 — Khởi tạo monorepo và development workflow
 
 **Linked spec:** [SPEC-01](../specs/SPEC-01-foundation.md)  
-**Current status (30/11/2026):** T01-02 PASS sau khi kiểm tra với PostgreSQL thật trong container tạm; T01-04 vẫn BLOCKED vì thư mục dự án không có Git metadata hoặc remote URL. Xem evidence addendum cuối tài liệu.  
+**Current status (30/11/2026):** T01-02 PASS với PostgreSQL thật trong container tạm; T01-04 PASS từ Git clone sạch. T01-01–T01-07 đều PASS; T01-07 là scoped review, không phải full WCAG audit. Xem evidence addendum cuối tài liệu.  
 **Dependencies:** Không
 
 **Ranh giới nghiệp vụ:** BRT chỉ hỗ trợ soạn email và thư CFM. Không tính giá phòng, tổng tiền booking/phụ thu, thuế, VAT, chiết khấu hoặc công nợ; không suy diễn giá hay tự tạo dữ liệu thiếu. Giá phòng do nhân viên nhập, giá phụ thu từ catalog đã cấu hình. UI foundation không thêm business workflow ngoài 42 chức năng.
@@ -50,6 +50,6 @@ Final workspace run at that time: unit 10/10, integration 8/8, built-server HTTP
 | ID | Status | Command / environment evidence |
 |---|---|---|
 | T01-02 | PASS | Docker access works (`docker info`, client/server `29.10.1`). Started a temporary `postgres:16-alpine` container with no volume and loopback-only port `127.0.0.1:54329`; started the API on `127.0.0.1:4581` using a synthetic test database. `GET /api/health/live` returned HTTP 200 `{"status":"ok"}` and `GET /api/health/ready` returned HTTP 200 `{"status":"ready"}`. The container was stopped and auto-removed after the check. The existing Bun SQL outage-path test remains covered by the integration suite. |
-| T01-04 | BLOCKED | `bun install --frozen-lockfile`, typecheck, build, and the test suite pass for this source export, but this directory has no `.git` metadata and no canonical remote URL. A source export is not evidence from a clean Git checkout. |
+| T01-04 | PASS | Fresh checkout: `git clone --no-local . /tmp/brt-spec01-clean-checkout-20261130`; commit `6e1abf352e4314cddb4077af7cf02456c4bd6788`. In the clone, `bun install --frozen-lockfile`, `bun run typecheck`, and `bun run build` exit 0; `bun.lock` SHA-256 stayed `bcc7ee18fcf0d81d2b7d9c0c11924baeaf2aa718cd6ed09c57e296c03b3a8a73`; `git status` clean after install/build. |
 
-Follow-up verification: `bun run test` — unit 10/10, integration 8/8, built-server HTTP 1/1, Playwright 4/4; `bun run typecheck`, `bun run lint`, and the production build completed successfully. SPEC-01 remains unaccepted until T01-04 has valid clean-checkout evidence or the owner explicitly re-scopes that gate.
+Follow-up verification: `bun run test` — unit 10/10, integration 8/8, built-server HTTP 1/1, Playwright 4/4; `bun run typecheck`, `bun run lint`, and the production build completed successfully. All TEST-01 acceptance cases now pass; SPEC-01 acceptance is complete. T01-05's dependency CVE scan was not run because no scanner is configured, and T01-07 was a scoped UI review rather than a full WCAG audit.

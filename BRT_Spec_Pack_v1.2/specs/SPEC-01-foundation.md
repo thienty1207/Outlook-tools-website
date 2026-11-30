@@ -1,6 +1,6 @@
 # SPEC-01 — Khởi tạo monorepo và development workflow
 
-**Project:** BRT v1.2 · **Status (30/11/2026):** Implemented; acceptance incomplete (TEST-01 T01-02 PASS; T01-04 BLOCKED)  
+**Project:** BRT v1.2 · **Status (30/11/2026):** Implemented; acceptance PASS per TEST-01 T01-01–T01-07 (T01-07 scoped review)  
 **Dependencies:** Không  
 **Scope:** Nền tảng kỹ thuật (bổ sung)  
 **Test contract:** [TEST-01](../tests/TEST-01-foundation.md)

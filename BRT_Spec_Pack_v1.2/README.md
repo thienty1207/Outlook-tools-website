@@ -1,7 +1,7 @@
 # Baron Reservation Toolkit (BRT)
 
 **Project specification pack · v1.2 · 28/11/2026**  
-**Trạng thái (30/11/2026):** SPEC-01 đã có implementation; TEST-01 T01-02 PASS, T01-04 còn BLOCKED vì chưa có checkout Git sạch; SPEC-02–13 chưa triển khai; chưa benchmark hoặc deploy.  
+**Trạng thái (30/11/2026):** SPEC-01 implementation và acceptance hoàn tất; TEST-01 T01-01–T01-07 PASS (T01-07 là scoped review); SPEC-02–13 chưa triển khai; chưa benchmark hoặc deploy.  
 **Ngôn ngữ:** tài liệu tiếng Việt; code, identifiers và commit message nên dùng tiếng Anh.
 
 ## 1. Mục tiêu

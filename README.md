@@ -87,7 +87,7 @@ Set `DATABASE_URL` to a local or isolated test PostgreSQL instance before starti
 
 `.env.example` contains placeholders only. Production startup rejects the example auth secret and any auth secret shorter than 32 characters. Keep `.env`, database dumps, private hotel templates, and guest data out of source control and test fixtures. The API validates configuration at startup and does not return secrets or connection details from health endpoints. Server process time is UTC; business dates use `Asia/Ho_Chi_Minh` in the owning business specifications.
 
-This repository is not deployed or exposed publicly by SPEC-01. The production release requires the separate release gates in the specification pack.
+The application is not deployed or publicly served by SPEC-01. Source control hosting does not enable the application; production release requires the separate release gates in the specification pack.
 
 ## Current implementation phase
 

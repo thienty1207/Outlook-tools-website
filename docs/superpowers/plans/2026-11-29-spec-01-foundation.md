@@ -30,15 +30,15 @@
 
 - [x] Create workspace manifests and install locked project dependencies only.
 - [x] Write and run failing TEST-01 unit tests for startup environment validation; implement the minimum parser and confirm green.
-- [x] Write and run failing health route tests; implement liveness/readiness and Drizzle Bun SQL probe; confirm green. The PostgreSQL-down path is exercised by Bun SQL tests; a live PostgreSQL check returned liveness 200 / readiness 200 on 30/11/2026.
+- [x] Write and run failing health route tests; implement liveness/readiness and Drizzle Bun SQL probe; confirm green. PostgreSQL-down and live PostgreSQL paths are verified; liveness and readiness both returned 200 against the temporary DB on 30/11/2026.
 - [x] Write and run failing production routing tests; implement API 404, static assets, SPA fallback and cache policy; confirm green.
 - [x] Build the Svelte shell, theme tokens, dev proxy, strict TypeScript configuration, scripts, and README; verify layout semantics and keyboard behavior in Chromium.
-- [x] Run all available final gates and record evidence; T01-02 is now verified with PostgreSQL active. Git checkout behavior remains blocked by missing project Git metadata/remote.
-- [x] Re-read SPEC-01 and map every acceptance item. Stop before SPEC-02; the acceptance gate remains incomplete only at T01-04.
+- [x] Run all available final gates and record evidence; T01-02 passed against live PostgreSQL and T01-04 passed from a fresh Git clone.
+- [x] Re-read SPEC-01 and map every acceptance item. SPEC-01 acceptance is complete; stop before SPEC-02.
 
 ## Rulings
 
-- Ruling: The workspace has no `.git` metadata, so no Git worktree or commit will be created. A fresh source export excluding ignored build/dependency artifacts is used to check frozen install, typecheck, and build; this does not establish Git checkout behavior.
+- Ruling (29/11/2026 baseline): The workspace had no `.git` metadata, so the source export check did not establish Git checkout behavior. On 30/11, the owner supplied the public GitHub repository and explicitly requested a push; a local `main` repository was initialized from the current source snapshot. The remote was empty, so the first commit is the root of history.
 - Ruling (29/11/2026 baseline): PostgreSQL was inactive and the current user was denied access to the active Docker socket. No sudo, Docker group, OS package, service, or system configuration change was attempted; the PostgreSQL-active readiness scenario remained blocked at that time.
 - Ruling: Database schema, migration contents, auth flows, and demo records remain owned by SPEC-02/03; SPEC-01 includes only a database client/health probe and fail-closed guards for the future migration/seed commands.
 - Ruling: Production `AUTH_SECRET` must be non-placeholder and at least 32 characters — the committed example must never pass production validation; callers must provide a real generated secret before production use.
@@ -48,4 +48,5 @@
 
 - Docker socket access now works for the current user. A temporary, loopback-only PostgreSQL 16 container verified the real Bun SQL readiness path: liveness 200 and readiness 200. The container was stopped and removed; no OS or permission settings changed.
 - Re-ran `bun run test`: unit 10/10, integration 8/8, built-server HTTP 1/1, Playwright 4/4. Typecheck, lint, and production build passed.
-- T01-02 is now PASS. T01-04 remains BLOCKED because this source export has no `.git` metadata or canonical Git remote; a clean Git checkout cannot be verified from the current directory. SPEC-01 is still not accepted, and SPEC-02 remains out of scope.
+- The owner explicitly authorized publishing the source to the supplied public GitHub repository; this authorizes the source push only, with no application deployment.
+- T01-02 passed with live PostgreSQL. T01-04 passed from a clean Git clone using frozen install, typecheck, and build; the lockfile stayed unchanged. All TEST-01 gates now pass with the documented T01-05 CVE-scan and T01-07 WCAG-audit limitations. SPEC-01 acceptance is complete; SPEC-02 remains out of scope.
