@@ -46,3 +46,9 @@ Môi trường nghiệm thu: Bun 1.4.5; PostgreSQL 16 trong disposable `postgres
 | T02-07 | N/A (initial migration) | SPEC-01 had no previous BRT business schema revision. Preserve synthetic fixtures during the first real schema-upgrade migration; no synthetic migration was added. |
 
 Command chính: `bun run test:database` với `BRT_TEST_DATABASE_URL` và `BRT_TEST_APP_DATABASE_URL` trỏ tới loopback PostgreSQL cô lập có tên kết thúc `_test`. Credential tổng hợp chỉ được dùng bên trong disposable container và không ghi ra test output. Xem [SPEC-02 execution evidence](../../docs/execution/SPEC-02-2026-11-30.md) để biết trạng thái hiện tại và các gate deferred.
+
+## Follow-up T02-07 — migration nâng cấp đầu tiên (01/12/2026)
+
+Trạng thái ban đầu **N/A** vẫn đúng tại ngày 30/11: khi đó chưa có schema-upgrade migration nào. SPEC-03 sau đó bổ sung migration `0002_spec03_identity.sql`; acceptance gate T02-07 nay đã chạy trên PostgreSQL cô lập từ schema 0001 có một synthetic property row. Migration 0002 giữ nguyên row đó và tạo thêm cột `user.disabled` cùng bảng `auth_login_limits`; database nâng cấp tạm tự động bị drop.
+
+Evidence mới: `bun run test:database` — 10 passed, 0 failed, 115 assertions, bao gồm test T02-07. SPEC-02 schema behavior và business-function scope không đổi; kết quả được ghi nhận riêng tại [SPEC-03 execution evidence](../../docs/execution/SPEC-03-2026-12-01.md).

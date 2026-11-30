@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 export const user = pgTable(
   "user",
@@ -10,10 +10,25 @@ export const user = pgTable(
     emailVerified: boolean("emailVerified").notNull().default(false),
     image: text("image"),
     role: text("role").notNull().default("user"),
+    disabled: boolean("disabled").notNull().default(false),
     createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updatedAt", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [check("user_role_allowed", sql`${table.role} IN ('user', 'editor', 'admin')`)],
+);
+
+export const authLoginLimits = pgTable(
+  "auth_login_limits",
+  {
+    scopeHash: text("scopeHash").primaryKey(),
+    attempts: integer("attempts").notNull(),
+    windowStartedAt: timestamp("windowStartedAt", { withTimezone: true }).notNull(),
+    lastAttemptAt: timestamp("lastAttemptAt", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("auth_login_limits_attempts_positive", sql`${table.attempts} > 0`),
+    index("auth_login_limits_last_attempt_idx").on(table.lastAttemptAt),
+  ],
 );
 
 export const session = pgTable(

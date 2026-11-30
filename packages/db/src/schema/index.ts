@@ -1,7 +1,7 @@
 export * from "./auth";
 export * from "./business";
 
-import { account, session, user, verification } from "./auth";
+import { account, authLoginLimits, session, user, verification } from "./auth";
 import {
   aliases,
   auditEvents,
@@ -22,6 +22,7 @@ export const databaseSchema = {
   session,
   account,
   verification,
+  authLoginLimits,
   properties,
   roomTypes,
   serviceCodes,

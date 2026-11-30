@@ -1,4 +1,5 @@
 import { appEnvironmentSchema, type AppEnvironment } from "@brt/contracts";
+import { parseTrustedProxyAddresses } from "../client-address";
 
 export type { AppEnvironment };
 
@@ -11,11 +12,20 @@ export function parseEnvironment(
     throw new Error(`Invalid environment variables: ${invalidFields.join(", ")}`);
   }
 
+  let trustedProxyAddresses: string[];
+  try {
+    trustedProxyAddresses = parseTrustedProxyAddresses(parsed.data.TRUSTED_PROXY_ADDRESSES);
+  } catch {
+    throw new Error("Invalid environment variables: TRUSTED_PROXY_ADDRESSES");
+  }
+
   const invalidProductionFields: string[] = [];
   if (parsed.data.APP_ENV === "production") {
     for (const field of ["APP_ORIGIN", "DATABASE_URL"] as const) {
       if (!raw[field]?.trim()) invalidProductionFields.push(field);
     }
+
+    if (trustedProxyAddresses.length === 0) invalidProductionFields.push("TRUSTED_PROXY_ADDRESSES");
 
     const authSecret = raw.AUTH_SECRET?.trim();
     if (

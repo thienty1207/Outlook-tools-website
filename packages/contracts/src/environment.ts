@@ -27,6 +27,7 @@ export const appEnvironmentSchema = z.object({
   APP_ORIGIN: httpOrigin.default("http://127.0.0.1:5173"),
   DATABASE_URL: postgresUrl.optional(),
   AUTH_SECRET: z.string().optional().transform((value) => value?.trim()),
+  TRUSTED_PROXY_ADDRESSES: z.string().optional(),
   PORT: z
     .string()
     .regex(/^\d+$/)

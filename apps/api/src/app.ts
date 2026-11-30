@@ -1,17 +1,37 @@
 import { Hono, type Context } from "hono";
+import { matchedRoutes } from "hono/route";
 import { extname, isAbsolute, relative, resolve, sep } from "node:path";
+import {
+  changeUserDisabledSchema,
+  changeUserRoleSchema,
+  createAdminUserSchema,
+  resetUserPasswordSchema,
+} from "@brt/contracts";
 import type { Identity } from "./auth";
+import { AdminAccountError, type AdminAccountService } from "./admin-accounts";
+import { createAuthMiddleware } from "./auth-middleware";
 
 export interface AppDependencies {
   checkDatabase: () => Promise<void>;
   auth?: Identity;
+  appOrigin?: string;
+  getClientAddress?: (request: Request) => string;
+  loginRateLimiter?: {
+    registerPeerAttempt(address: string): Promise<{ allowed: boolean; retryAfterSeconds: number }>;
+    registerAccountAttempt(email: string | undefined): Promise<{ allowed: boolean; retryAfterSeconds: number }>;
+    clear(email: string | undefined): Promise<void>;
+  };
+  adminAccounts?: AdminAccountService;
   staticRoot?: string;
 }
 
+const mutationMethods = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const maxSignInBodyBytes = 16 * 1024;
+
 function apiFailure(
   context: Context,
-  status: 401 | 503,
-  code: "UNAUTHENTICATED" | "AUTH_UNAVAILABLE",
+  status: 400 | 401 | 403 | 404 | 409 | 413 | 429 | 503,
+  code: "UNAUTHENTICATED" | "AUTH_UNAVAILABLE" | "ORIGIN_REJECTED" | "RATE_LIMITED" | "INVALID_INPUT" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT",
   message: string,
 ) {
   const requestId = crypto.randomUUID();
@@ -29,6 +49,18 @@ export function createApp(dependencies: AppDependencies) {
   app.use("/api/*", async (context, next) => {
     await next();
     context.header("Cache-Control", "no-store");
+    context.header("X-Content-Type-Options", "nosniff");
+    context.header("X-Frame-Options", "DENY");
+    context.header("Referrer-Policy", "same-origin");
+  });
+
+  app.use("/api/*", async (context, next) => {
+    if (!mutationMethods.has(context.req.method)) return next();
+    const origin = context.req.header("origin") ?? null;
+    if (!dependencies.appOrigin || !originMatches(origin, dependencies.appOrigin)) {
+      return apiFailure(context, 403, "ORIGIN_REJECTED", "Request origin is not allowed");
+    }
+    await next();
   });
 
   app.get("/api/health/live", (context) => context.json({ status: "ok" as const }));
@@ -42,58 +74,164 @@ export function createApp(dependencies: AppDependencies) {
     }
   });
 
-  app.all("/api/auth/*", (context) => {
+  app.all("/api/auth/*", async (context) => {
     if (!identity) {
       return apiFailure(context, 503, "AUTH_UNAVAILABLE", "Authentication is unavailable");
     }
-    return identity.handler(context.req.raw);
+    const request = context.req.raw;
+
+    const isEmailSignIn = request.method === "POST" && context.req.path === "/api/auth/sign-in/email";
+    if (!isEmailSignIn) return identity.handler(request);
+    if (!dependencies.loginRateLimiter) {
+      return apiFailure(context, 503, "AUTH_UNAVAILABLE", "Authentication is unavailable");
+    }
+
+    let clientAddress: string;
+    try {
+      clientAddress = dependencies.getClientAddress?.(request) ?? "unknown";
+    } catch {
+      return apiFailure(context, 503, "AUTH_UNAVAILABLE", "Authentication is unavailable");
+    }
+    let attempt: { allowed: boolean; retryAfterSeconds: number };
+    try {
+      attempt = await dependencies.loginRateLimiter.registerPeerAttempt(clientAddress);
+    } catch {
+      return apiFailure(context, 503, "AUTH_UNAVAILABLE", "Authentication is unavailable");
+    }
+    if (!attempt.allowed) return rateLimitedResponse(context, attempt.retryAfterSeconds);
+
+    let parsedRequest: Awaited<ReturnType<typeof readSignInRequest>>;
+    try {
+      parsedRequest = await readSignInRequest(request);
+    } catch {
+      return apiFailure(context, 400, "INVALID_INPUT", "Sign-in request is invalid");
+    }
+    if (parsedRequest.tooLarge) {
+      return apiFailure(context, 413, "INVALID_INPUT", "Sign-in request is too large");
+    }
+    const email = parsedRequest.email;
+    try {
+      attempt = await dependencies.loginRateLimiter.registerAccountAttempt(email);
+    } catch {
+      return apiFailure(context, 503, "AUTH_UNAVAILABLE", "Authentication is unavailable");
+    }
+    if (!attempt.allowed) return rateLimitedResponse(context, attempt.retryAfterSeconds);
+
+    const response = await identity.handler(replayRequest(request, parsedRequest.body));
+    if (response.status >= 200 && response.status < 300) {
+      try {
+        await dependencies.loginRateLimiter.clear(email);
+      } catch {
+        // Authentication has already created the session; retain its response and let the
+        // next request retry against the existing window rather than orphaning that session.
+      }
+    }
+    return response;
   });
 
-  const getSession = async (context: Context) => {
-    if (!identity) return { kind: "unavailable" as const };
-    try {
-      const session = await identity.api.getSession({ headers: context.req.raw.headers });
-      return session ? { kind: "authenticated" as const, session } : { kind: "anonymous" as const };
-    } catch {
-      return { kind: "unavailable" as const };
-    }
-  };
-
-  const requireIdentity = async (context: Context, next: () => Promise<void>) => {
-    const result = await getSession(context);
-    if (result.kind === "unavailable") {
-      return apiFailure(context, 503, "AUTH_UNAVAILABLE", "Authentication is unavailable");
-    }
-    if (result.kind === "anonymous") {
-      return apiFailure(context, 401, "UNAUTHENTICATED", "Authentication required");
-    }
-    await next();
-  };
-
-  app.get("/api/me", async (context) => {
-    const result = await getSession(context);
-    if (result.kind === "unavailable") {
-      return apiFailure(context, 503, "AUTH_UNAVAILABLE", "Authentication is unavailable");
-    }
-    if (result.kind === "anonymous") {
-      return apiFailure(context, 401, "UNAUTHENTICATED", "Authentication required");
-    }
-
-    const role = result.session.user.role;
+  const authMiddleware = createAuthMiddleware(async (request) => {
+    if (!identity) throw new Error("Authentication is unavailable");
+    const session = await identity.api.getSession({ headers: request.headers });
+    if (!session) return null;
+    const role = session.user.role;
     if (role !== "user" && role !== "editor" && role !== "admin") {
-      return apiFailure(context, 503, "AUTH_UNAVAILABLE", "Authentication is unavailable");
+      throw new Error("Authentication role is unavailable");
     }
+    return { userId: session.user.id, displayName: session.user.name, role };
+  });
+
+  app.use("/api/*", async (context, next) => {
+    const path = context.req.path;
+    const protectedNamespace = ["/api/kb", "/api/cfm"].some(
+      (prefix) => path === prefix || path.startsWith(`${prefix}/`),
+    );
+    const explicitApiRoute = matchedRoutes(context).some(
+      (route) => route.path.startsWith("/api/") && route.path !== "/api/*",
+    );
+    if (!protectedNamespace && !explicitApiRoute) return next();
+    return authMiddleware.requireAuth(context, next);
+  });
+
+  app.get("/api/me", (context) => {
+    const principal = context.get("authPrincipal");
     return context.json({
-      id: result.session.user.id,
-      displayName: result.session.user.name,
-      role,
+      id: principal.userId,
+      displayName: principal.displayName,
+      role: principal.role,
     });
   });
 
-  app.use("/api/kb", requireIdentity);
-  app.use("/api/kb/*", requireIdentity);
-  app.use("/api/cfm", requireIdentity);
-  app.use("/api/cfm/*", requireIdentity);
+  const requireAdmin = authMiddleware.requireRole("admin");
+
+  app.get("/api/admin/users", requireAdmin, async (context) => {
+    if (!dependencies.adminAccounts) {
+      return apiFailure(context, 503, "AUTH_UNAVAILABLE", "Account management is unavailable");
+    }
+    try {
+      return context.json({ users: await dependencies.adminAccounts.listUsers() });
+    } catch {
+      return apiFailure(context, 503, "AUTH_UNAVAILABLE", "Account management is unavailable");
+    }
+  });
+
+  app.post("/api/admin/users", requireAdmin, async (context) => {
+    if (!dependencies.adminAccounts) {
+      return apiFailure(context, 503, "AUTH_UNAVAILABLE", "Account management is unavailable");
+    }
+    const input = await parseJson(context.req.raw, createAdminUserSchema);
+    if (!input) return apiFailure(context, 400, "INVALID_INPUT", "Check the account details and try again");
+    try {
+      const { id } = await dependencies.adminAccounts.createUser(input, context.get("authPrincipal").userId);
+      return context.json({ id, name: input.name, email: input.email, role: input.role, disabled: false }, 201);
+    } catch (error) {
+      return adminAccountFailure(context, error);
+    }
+  });
+
+  app.patch("/api/admin/users/:userId/role", requireAdmin, async (context) => {
+    if (!dependencies.adminAccounts) {
+      return apiFailure(context, 503, "AUTH_UNAVAILABLE", "Account management is unavailable");
+    }
+    const input = await parseJson(context.req.raw, changeUserRoleSchema);
+    if (!input) return apiFailure(context, 400, "INVALID_INPUT", "Check the role and try again");
+    const userId = context.req.param("userId");
+    try {
+      await dependencies.adminAccounts.changeRole(userId, input.role, context.get("authPrincipal").userId);
+      return context.json({ id: userId, role: input.role });
+    } catch (error) {
+      return adminAccountFailure(context, error);
+    }
+  });
+
+  app.patch("/api/admin/users/:userId/disabled", requireAdmin, async (context) => {
+    if (!dependencies.adminAccounts) {
+      return apiFailure(context, 503, "AUTH_UNAVAILABLE", "Account management is unavailable");
+    }
+    const input = await parseJson(context.req.raw, changeUserDisabledSchema);
+    if (!input) return apiFailure(context, 400, "INVALID_INPUT", "Check the account status and try again");
+    const userId = context.req.param("userId");
+    try {
+      await dependencies.adminAccounts.setDisabled(userId, input.disabled, context.get("authPrincipal").userId);
+      return context.json({ id: userId, disabled: input.disabled });
+    } catch (error) {
+      return adminAccountFailure(context, error);
+    }
+  });
+
+  app.post("/api/admin/users/:userId/password-reset", requireAdmin, async (context) => {
+    if (!dependencies.adminAccounts) {
+      return apiFailure(context, 503, "AUTH_UNAVAILABLE", "Account management is unavailable");
+    }
+    const input = await parseJson(context.req.raw, resetUserPasswordSchema);
+    if (!input) return apiFailure(context, 400, "INVALID_INPUT", "Use a password with at least 12 characters");
+    const userId = context.req.param("userId");
+    try {
+      await dependencies.adminAccounts.resetPassword(userId, input.password, context.get("authPrincipal").userId);
+      return context.json({ id: userId, passwordReset: true });
+    } catch (error) {
+      return adminAccountFailure(context, error);
+    }
+  });
 
   const apiNotFound = (context: Context) => {
     const requestId = crypto.randomUUID();
@@ -151,4 +289,105 @@ export function createApp(dependencies: AppDependencies) {
   });
 
   return app;
+}
+
+function originMatches(rawOrigin: string | null, appOrigin: string): boolean {
+  if (!rawOrigin) return false;
+  try {
+    const origin = new URL(rawOrigin);
+    const expected = new URL(appOrigin);
+    return origin.origin === rawOrigin && origin.origin === expected.origin;
+  } catch {
+    return false;
+  }
+}
+
+function rateLimitedResponse(context: Context, retryAfterSeconds: number): Response {
+  const response = apiFailure(context, 429, "RATE_LIMITED", "Unable to sign in right now");
+  response.headers.set("Retry-After", String(retryAfterSeconds));
+  return response;
+}
+
+async function readSignInRequest(request: Request): Promise<{
+  body: Uint8Array;
+  email: string | undefined;
+  tooLarge: boolean;
+}> {
+  const reader = request.body?.getReader();
+  if (!reader) return { body: new Uint8Array(), email: undefined, tooLarge: false };
+
+  const chunks: Uint8Array[] = [];
+  let byteLength = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    byteLength += value.byteLength;
+    if (byteLength > maxSignInBodyBytes) {
+      await reader.cancel();
+      return { body: new Uint8Array(), email: undefined, tooLarge: true };
+    }
+    chunks.push(value);
+  }
+
+  const body = new Uint8Array(byteLength);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  return { body, email: parseSignInEmail(request.headers.get("content-type"), body), tooLarge: false };
+}
+
+function parseSignInEmail(contentTypeHeader: string | null, body: Uint8Array): string | undefined {
+  const contentType = contentTypeHeader?.toLowerCase() ?? "";
+  try {
+    if (contentType.includes("application/json")) {
+      const parsed: unknown = JSON.parse(new TextDecoder().decode(body));
+      if (typeof parsed === "object" && parsed !== null && "email" in parsed && typeof parsed.email === "string") {
+        return parsed.email;
+      }
+    } else if (contentType.includes("application/x-www-form-urlencoded")) {
+      return new URLSearchParams(new TextDecoder().decode(body)).get("email") ?? undefined;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+function replayRequest(request: Request, body: Uint8Array): Request {
+  const replayBody = body.byteLength > 0 ? new ArrayBuffer(body.byteLength) : undefined;
+  if (replayBody) new Uint8Array(replayBody).set(body);
+  return new Request(request.url, {
+    method: request.method,
+    headers: request.headers,
+    body: replayBody,
+  });
+}
+
+async function parseJson<T>(request: Request, schema: { safeParse(value: unknown): { success: true; data: T } | { success: false } }): Promise<T | null> {
+  try {
+    const result = schema.safeParse(await request.json());
+    return result.success ? result.data : null;
+  } catch {
+    return null;
+  }
+}
+
+function adminAccountFailure(context: Context, error: unknown) {
+  if (!(error instanceof AdminAccountError)) {
+    return apiFailure(context, 503, "AUTH_UNAVAILABLE", "Account management is unavailable");
+  }
+  switch (error.code) {
+    case "INITIAL_ADMIN_ALREADY_EXISTS":
+      return apiFailure(context, 409, "CONFLICT", "Initial administrator provisioning is closed");
+    case "DUPLICATE_EMAIL":
+      return apiFailure(context, 409, "CONFLICT", "An account with that email already exists");
+    case "USER_NOT_FOUND":
+      return apiFailure(context, 404, "NOT_FOUND", "User not found");
+    case "SELF_ROLE_CHANGE":
+    case "SELF_DISABLE":
+      return apiFailure(context, 403, "FORBIDDEN", "You cannot remove your own administrator access");
+  }
 }

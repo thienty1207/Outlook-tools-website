@@ -21,6 +21,9 @@
 ### Nghiệm thu
 User chỉ nhận đúng nội dung đã duyệt có hiệu lực; editor/admin nhìn thấy trạng thái và lý do validation. Nếu chưa có chính sách hoặc giá được duyệt, trả empty/unconfigured state và chặn flow cần nội dung đó.
 
+### SPEC-03 authorization integration gate
+T03 independently tests role middleware, but this SPEC owns the real Knowledge Base endpoints. During SPEC-04 implementation, run the user/editor/admin matrix against draft create/edit, approve, retire and user search. Only editor/admin may manage drafts; approval/retire requires admin; user must not read drafts. Denied requests must leave revisions and audit state unchanged. These endpoint checks are deferred and are not a SPEC-03 PASS.
+
 ### Definition of done
 - Implement code + migration/contracts/UI liên quan đúng phạm vi; cập nhật README dev nếu có thay đổi thao tác.
 - Chạy TEST-04, ghi evidence từng case và blocker; không đánh dấu manual/production PASS khi chưa thử thực tế.

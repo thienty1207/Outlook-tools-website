@@ -5,6 +5,7 @@ import { databaseSchema } from "../src/schema";
 const expectedTables = [
   "account",
   "aliases",
+  "auth_login_limits",
   "audit_events",
   "content_revisions",
   "favorites",
@@ -55,7 +56,8 @@ test("core tables expose the required contract columns", () => {
     signatures: ["id", "user_id", "display_name", "title", "phone", "email", "body"],
     favorites: ["id", "user_id", "property_id", "locale", "label", "topic_keys"],
     audit_events: ["id", "actor_id", "action", "entity_type", "entity_id", "revision", "occurred_at", "outcome", "source", "changed_fields"],
-    user: ["id", "name", "email", "emailVerified", "image", "role", "createdAt", "updatedAt"],
+    user: ["id", "name", "email", "emailVerified", "image", "role", "disabled", "createdAt", "updatedAt"],
+    auth_login_limits: ["scopeHash", "attempts", "windowStartedAt", "lastAttemptAt"],
     session: ["id", "expiresAt", "token", "createdAt", "updatedAt", "ipAddress", "userAgent", "userId"],
     account: ["id", "accountId", "providerId", "userId", "accessToken", "refreshToken", "idToken", "password", "createdAt", "updatedAt"],
     verification: ["id", "identifier", "value", "expiresAt", "createdAt", "updatedAt"],

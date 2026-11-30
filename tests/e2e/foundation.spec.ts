@@ -1,4 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
+import { createBrowserIdentityFixtures, type BrowserIdentityFixtures } from "./identity-fixtures";
+
+let identityFixtures: BrowserIdentityFixtures | undefined;
+
+test.beforeAll(async () => {
+  identityFixtures = await createBrowserIdentityFixtures(["user"]);
+});
+
+test.afterAll(async () => {
+  await identityFixtures?.cleanup();
+});
 
 function waitForSystemThemeChange(page: Page, expectedDark: boolean) {
   return page.evaluate(
@@ -17,27 +28,31 @@ function waitForSystemThemeChange(page: Page, expectedDark: boolean) {
   );
 }
 
-test("renders the workspace and toggles theme from the keyboard", async ({ page }) => {
+test("protects workspace routes and keeps the sign-in page keyboard accessible", async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
 
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/cfm");
-  await expect(page).toHaveTitle("BRT · Workspace");
+  await expect(page).toHaveURL(/\/login\?next=/);
+  await expect(page).toHaveTitle("Sign in · BRT");
   await expect(page.locator(".app-shell")).toHaveAttribute("data-theme", "dark");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Email and CFM workspace");
-  await expect(page.getByRole("group", { name: "Draft and preview workspace" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Draft details" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Email preview" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to BRT" })).toBeVisible();
 
-  const brand = page.getByRole("link", { name: "BRT workspace home" });
-  const workspaceLink = page.getByRole("link", { name: "Workspace", exact: true });
+  const brand = page.getByRole("link", { name: "BRT home" });
+  const emailField = page.getByLabel("Email address");
+  const passwordField = page.getByLabel("Password");
+  const signInButton = page.getByRole("button", { name: "Sign in" });
   const themeToggle = page.getByRole("button", { name: "Switch to light mode" });
 
   await page.keyboard.press("Tab");
   await expect(brand).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(workspaceLink).toBeFocused();
+  await expect(emailField).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(passwordField).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(signInButton).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(themeToggle).toBeFocused();
   await page.keyboard.press("Enter");
@@ -59,7 +74,14 @@ test("renders the workspace and toggles theme from the keyboard", async ({ page 
 });
 
 test("keeps the split pane side by side on desktop and stacked on narrow screens", async ({ page }) => {
+  const user = identityFixtures?.users.find((candidate) => candidate.role === "user");
+  if (!user || !identityFixtures) throw new Error("Synthetic workspace test account was not provisioned.");
   await page.goto("/");
+  await expect(page).toHaveURL(/\/login\?next=/);
+  await page.getByLabel("Email address").fill(user.email);
+  await page.getByLabel("Password").fill(identityFixtures.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL("/");
   const draft = page.getByRole("region", { name: "Draft details" });
   const preview = page.getByRole("region", { name: "Email preview" });
 

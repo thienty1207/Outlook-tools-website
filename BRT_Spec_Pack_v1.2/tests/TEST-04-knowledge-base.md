@@ -21,9 +21,13 @@
 | T04-03 | INT | Edit approved revision | Không sửa trực tiếp; tạo draft mới; current giữ nguyên. |
 | T04-04 | INT | Approve range overlap hoặc condition invalid | 422/409; không publish. |
 | T04-05 | UNIT | Child policy cần tuổi nhưng tuổi chưa nhập | MISSING_CONTEXT; không tự suy luận. |
-| T04-06 | E2E | Editor tạo draft, admin approve, user search | Trước approve không có, sau approve hiện đúng revision. |
+| T04-06 | E2E/SEC | Editor tạo/sửa draft; user/editor cố approve/retire; admin approve; user search | Chỉ editor/admin quản lý draft; chỉ admin approve/retire; user không đọc draft; denied writes không đổi DB/audit; sau approve user thấy đúng revision. **SPEC-03 middleware đã test độc lập; endpoint integration DEFERRED tới SPEC-04, chưa PASS.** |
 
 ## Gate và evidence
 - Case automated phải assert kết quả, status, side effects, DB/state khi liên quan; test lỗi không chỉ happy path.
 - Khi implement, ghi theo từng ID: PASS / FAIL / BLOCKED / NOT RUN, command, môi trường, evidence và nguyên nhân. Không suy diễn PASS từ code review.
 - Case MANUAL/OPS/PERF chưa có server/Outlook/approval vẫn BLOCKED hoặc NOT RUN; liệt kê trong release report. Chỉ mark SPEC done khi automated pass và manual gate cần thiết được xử lý đúng phase.
+
+### SPEC-03 authorization integration gate
+
+`requireAuth`/`requireRole` role matrix được test độc lập trong TEST-03. Khi SPEC-04 tạo endpoint thật, chạy T04-06 end-to-end trên isolated PostgreSQL và xác nhận denied actions không ghi revision/audit rows. Trước khi chạy endpoint thật, gate vẫn `DEFERRED`, không đánh dấu PASS.

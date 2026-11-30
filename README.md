@@ -62,10 +62,73 @@ Initial host preflight on 29/11/2026 found PostgreSQL inactive and Docker API ac
 ```bash
 bun install --frozen-lockfile
 cp .env.example .env
+```
+
+The example environment intentionally has blank database/auth values and no default account or password. The steps below create a local-only PostgreSQL database and first admin. Do not use this local database or its credentials in production.
+
+### Local SPEC-03 login setup
+
+Start an isolated local PostgreSQL container. Choose a local-only password; the terminal prompt does not echo it:
+
+```bash
+read -rsp "Local PostgreSQL admin password: " BRT_LOCAL_PG_PASSWORD; printf '\n'
+docker run --name brt-dev-db --publish 127.0.0.1:55432:5432 \
+  --env POSTGRES_PASSWORD="$BRT_LOCAL_PG_PASSWORD" --detach postgres:16-alpine
+unset BRT_LOCAL_PG_PASSWORD
+docker exec -it brt-dev-db psql -U postgres -d postgres
+```
+
+At the `psql` prompt, create separate migration and application roles, then set their passwords through psql's hidden prompts:
+
+```sql
+CREATE ROLE brt_migrator LOGIN CREATEDB;
+CREATE ROLE brt_app LOGIN;
+CREATE DATABASE brt_dev OWNER brt_migrator;
+GRANT CONNECT ON DATABASE brt_dev TO brt_app;
+\password brt_migrator
+\password brt_app
+\q
+```
+
+In the same terminal, enter the two passwords you just set, configure a fresh auth secret, migrate, grant only the SPEC-03 table access, and provision the first admin:
+
+```bash
+read -rsp "brt_app password: " BRT_APP_PASSWORD; printf '\n'
+read -rsp "brt_migrator password: " BRT_MIGRATOR_PASSWORD; printf '\n'
+export APP_ENV=development
+export APP_ORIGIN=http://127.0.0.1:5173
+export HOST=127.0.0.1
+export PORT=3000
+export DATABASE_URL="postgres://brt_app:${BRT_APP_PASSWORD}@127.0.0.1:55432/brt_dev"
+export AUTH_SECRET="$(openssl rand -hex 32)"
+MIGRATION_DATABASE_URL="postgres://brt_migrator:${BRT_MIGRATOR_PASSWORD}@127.0.0.1:55432/brt_dev" bun run db:migrate
+unset BRT_MIGRATOR_PASSWORD
+docker exec -it brt-dev-db psql -U postgres -d brt_dev
+```
+
+At the second `psql` prompt, grant the app role the auth and audit access required by SPEC-03, then exit:
+
+```sql
+GRANT USAGE ON SCHEMA public TO brt_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+  public."user", public.session, public.account, public.verification, public.auth_login_limits
+TO brt_app;
+GRANT INSERT ON TABLE public.audit_events TO brt_app;
+\q
+```
+
+Back in the same terminal, run the hidden-password bootstrap and start the website:
+
+```bash
+bun run auth:provision-initial-admin
 bun run dev
 ```
 
-The development servers bind to loopback: Vite at `127.0.0.1:5173` and Hono at `127.0.0.1:3000`. The Vite server proxies `/api` to Hono. The app can start without a live PostgreSQL service, but `/api/health/ready` will return `503` until the configured database accepts the health query. Do not use a production database for tests.
+The bootstrap asks for a display name, email, and a 16+ character password twice without echo. It refuses if any user row exists and has no default credential. Open [http://127.0.0.1:5173/login](http://127.0.0.1:5173/login) and enter the email/password you supplied. Only admins see **User management**. Vite listens on `127.0.0.1:5173` and proxies `/api` to Hono on `127.0.0.1:3000`. Keep the terminal with exported variables open while using `bun run dev`. Stop the local DB later with `docker stop brt-dev-db`; `docker start brt-dev-db` preserves its local container data. Never use a production or shared database for tests.
+
+### Production proxy identity for login rate limits
+
+Production startup requires `TRUSTED_PROXY_ADDRESSES`: a comma-separated list of exact, stable IP addresses that the API sees as the socket peer for the ingress proxy. Only a request from one of those peers may supply a single valid `CF-Connecting-IP` address. A missing or invalid client address from a trusted peer returns generic 503 before rate limiting; it never falls back to the shared proxy address. The API ignores `X-Forwarded-For` and ignores `CF-Connecting-IP` from every other peer. Set these values only after inspecting the deployed network, confirming the app is reachable only through the ingress proxy, and confirming that proxy overwrites or validates the client-IP header. Do not guess the addresses; verify the production path and spoof rejection under [T13-03](BRT_Spec_Pack_v1.2/tests/TEST-13-deployment-operations.md). Local development leaves this setting blank and uses the direct socket peer.
 
 Install the pinned Playwright Chromium binary once before browser tests:
 
@@ -98,16 +161,17 @@ Apply schema migrations as a separate one-off step using the migration role. Set
 | `bun run test:integration` | Build the real web artifact, then run API and adapter integration tests; provide both database URLs to include identity cases |
 | `bun run test:identity` | Run SPEC-03 auth tests; requires separate `BRT_TEST_DATABASE_URL` and `BRT_TEST_APP_DATABASE_URL` role URLs for one isolated loopback PostgreSQL `_test` database |
 | `bun run test:database` | Run PostgreSQL migration/schema checks; requires a pristine isolated loopback `_test` database and separate role URLs in `BRT_TEST_DATABASE_URL` and `BRT_TEST_APP_DATABASE_URL` |
-| `bun run test:e2e` | Build and test HTTP routing; requires isolated PostgreSQL `BRT_TEST_APP_DATABASE_URL` and test-only `BRT_TEST_AUTH_SECRET` |
-| `bun run test` | Run unit, integration, and e2e suites; identity cases require both role URLs and e2e requires the app URL plus test-only auth secret |
+| `bun run test:e2e` | Build and test login/protected routes; requires separate role URLs in `BRT_TEST_DATABASE_URL` and `BRT_TEST_APP_DATABASE_URL`, plus test-only `BRT_TEST_AUTH_SECRET` |
+| `bun run test` | Run unit, integration, and e2e suites; PostgreSQL cases require both role URLs and browser fixtures require the test-only secret |
 | `bun run db:migrate` | Apply versioned schema-only migrations using separate application and migration roles |
+| `bun run auth:provision-initial-admin` | Create the first admin from an interactive hidden-password prompt; only succeeds while the user table is empty |
 
 ## Configuration and data safety
 
-`.env.example` contains technical configuration placeholders only. API startup requires `AUTH_SECRET`; production also rejects the placeholder and any secret shorter than 32 characters. Keep `.env`, database dumps, private hotel templates, and actual guest/payment/sensitive data out of Git. Synthetic fixtures may live under test-only paths and run only in isolated PostgreSQL tests with automatic cleanup; never use real customer data. Production migrations/UI/releases contain no test rows or fabricated business content. The API validates configuration at startup and does not return secrets or connection details from health endpoints. Server process time is UTC; business dates use `Asia/Ho_Chi_Minh` in the owning business specifications.
+`.env.example` has blank database/auth values and no password or default account. API startup requires a database URL and `AUTH_SECRET`; login throttling requires a secret of at least 32 characters, and production rejects the example placeholder and any shorter secret. Keep `.env`, database dumps, private hotel templates, and actual guest/payment/sensitive data out of Git. Synthetic fixtures may live under test-only paths and run only in isolated PostgreSQL tests with automatic cleanup; never use real customer data. Production migrations/UI/releases contain no test rows or fabricated business content. The API validates configuration at startup and does not return secrets or connection details from health endpoints. Server process time is UTC; business dates use `Asia/Ho_Chi_Minh` in the owning business specifications.
 
 The application is not deployed or publicly served by SPEC-01. Source control hosting does not enable the application; production release requires the separate release gates in the specification pack.
 
 ## Current implementation phase
 
-SPEC-01 is implemented and accepted; SPEC-02 is accepted for its schema/migration scope using isolated PostgreSQL evidence. The SPEC-09 CFM-audit and SPEC-13 production-operations subcases remain deferred to those phases. SPEC-03's first auth/session/API-guard slice is in progress; the remaining identity scope, 42 business functions, and deployment are not implemented. See [SPEC-01](BRT_Spec_Pack_v1.2/specs/SPEC-01-foundation.md), [SPEC-02](BRT_Spec_Pack_v1.2/specs/SPEC-02-database.md), [TEST-02 evidence](BRT_Spec_Pack_v1.2/tests/TEST-02-database.md), and [TEST-03](BRT_Spec_Pack_v1.2/tests/TEST-03-identity.md).
+SPEC-01 and SPEC-02 remain accepted. SPEC-03 is implemented and accepted for its authentication, account lifecycle, UI, and middleware scope; approval, payment, signature, and favorite endpoint integration gates remain with SPEC-04, SPEC-06, and SPEC-07. SPEC-09 CFM-audit and SPEC-13 production operations remain deferred to their owning phases. The 42 business functions and deployment are not implemented here. See [SPEC-01](BRT_Spec_Pack_v1.2/specs/SPEC-01-foundation.md), [SPEC-02](BRT_Spec_Pack_v1.2/specs/SPEC-02-database.md), [SPEC-03](BRT_Spec_Pack_v1.2/specs/SPEC-03-identity.md), [TEST-02 evidence](BRT_Spec_Pack_v1.2/tests/TEST-02-database.md), [TEST-03 evidence](BRT_Spec_Pack_v1.2/tests/TEST-03-identity.md), and [SPEC-03 execution evidence](docs/execution/SPEC-03-2026-12-01.md).

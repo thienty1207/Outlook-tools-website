@@ -120,10 +120,34 @@ describe("TEST-01 T01-01: production environment validation", () => {
       APP_ENV: "production",
       APP_ORIGIN: "https://brt.example",
       DATABASE_URL: "postgres://brt:synthetic@127.0.0.1:5432/brt_test",
+      TRUSTED_PROXY_ADDRESSES: "172.20.0.8",
       AUTH_SECRET: ` ${secret} `,
       PORT: "3000"
     });
 
     expect(parsed.AUTH_SECRET).toBe(secret);
+  });
+
+  test("requires an explicit trusted proxy address list for production login throttling", async () => {
+    const environment = await loadEnvironmentModule();
+    expect(environment).toBeDefined();
+    if (!environment) return;
+
+    expect(() => environment.parseEnvironment({
+      APP_ENV: "production",
+      APP_ORIGIN: "https://brt.example",
+      DATABASE_URL: "postgres://brt:synthetic@127.0.0.1:5432/brt_test",
+      AUTH_SECRET: "synthetic-production-secret-0123456789",
+      PORT: "3000",
+    })).toThrow(/TRUSTED_PROXY_ADDRESSES/);
+
+    expect(() => environment.parseEnvironment({
+      APP_ENV: "production",
+      APP_ORIGIN: "https://brt.example",
+      DATABASE_URL: "postgres://brt:synthetic@127.0.0.1:5432/brt_test",
+      TRUSTED_PROXY_ADDRESSES: "attacker-controlled",
+      AUTH_SECRET: "synthetic-production-secret-0123456789",
+      PORT: "3000",
+    })).toThrow("Invalid environment variables: TRUSTED_PROXY_ADDRESSES");
   });
 });

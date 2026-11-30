@@ -10,7 +10,9 @@ createIsolatedTestApiEnvironment(process.env);
 export default defineConfig({
   testDir: "./tests/e2e",
   testMatch: "**/*.spec.ts",
-  fullyParallel: true,
+  // Authentication browser fixtures share one isolated PostgreSQL database and must clean up serially.
+  fullyParallel: false,
+  workers: 1,
   reporter: "list",
   outputDir: "test-results/playwright",
   use: {

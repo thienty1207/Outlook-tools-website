@@ -21,7 +21,7 @@
 | T07-03 | INT | Thiếu tuổi cho child policy; policy xung đột | 422 với field/topic cụ thể; ready=false; không copy. |
 | T07-04 | INT | Đổi locale sang VI nhưng topic không có VI | Block, không tự dịch hoặc fallback EN. |
 | T07-05 | INT | Synthetic topic fixture có rate hết hạn hoặc client sửa approved rate | Reject giá hết hạn/override; giá được duyệt hoặc do nhân viên nhập rõ chỉ được chèn sau chuẩn hóa định dạng, giữ nguyên giá trị số; không tính thêm giá/tổng. |
-| T07-06 | E2E | Sửa draft, lưu favorite rồi reload | Favorite chỉ còn topic selection; draft không được persist. |
+| T07-06 | E2E/SEC | Sửa draft, lưu favorite, rồi user khác và admin thử xem/xóa favorite đó | Favorite chỉ còn topic selection; draft không được persist; chỉ chủ sở hữu quản lý được favorite, admin không bypass ownership; denied actions không đổi DB. **Integration gate DEFERRED tới SPEC-07.** |
 | T07-07 | INT | Favorite lưu topic rồi topic retired | Khi dùng lại báo lỗi và yêu cầu chọn mới. |
 | T07-08 | E2E/INT | Synthetic test account đăng nhập vào môi trường cô lập có business tables rỗng và property/locale chưa cấu hình topic, policy hoặc template; thử generate và gọi API trực tiếp | UI báo empty/unconfigured, không có nội dung/topic gợi ý production, Generate/Copy unavailable; API trả blocking response, `ready=false`, không draft/fallback. Diagnostic output generic; account tự cleanup. |
 
@@ -29,3 +29,7 @@
 - Case automated phải assert kết quả, status, side effects, DB/state khi liên quan; test lỗi không chỉ happy path.
 - Khi implement, ghi theo từng ID: PASS / FAIL / BLOCKED / NOT RUN, command, môi trường, evidence và nguyên nhân. Không suy diễn PASS từ code review.
 - Case MANUAL/OPS/PERF chưa có server/Outlook/approval vẫn BLOCKED hoặc NOT RUN; liệt kê trong release report. Chỉ mark SPEC done khi automated pass và manual gate cần thiết được xử lý đúng phase.
+
+### SPEC-03 authorization integration gate
+
+T03 independently tests owner match/mismatch and explicit `allowAdmin: false`; chưa có favorites endpoint để test tích hợp. Chạy ownership/cross-account checks khi SPEC-07 implement API thật; gate hiện `DEFERRED`, không phải PASS.

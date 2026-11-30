@@ -1,6 +1,9 @@
 import { resolve } from "node:path";
 import { checkDatabase, createDatabase } from "@brt/db";
+import { createAdminAccountService } from "./admin-accounts";
 import { createIdentity } from "./auth";
+import { createLoginRateLimiter } from "./login-rate-limiter";
+import { parseTrustedProxyAddresses, resolveClientAddress } from "./client-address";
 import { createApp } from "./app";
 import { parseEnvironment, type AppEnvironment } from "./config/env";
 
@@ -10,16 +13,29 @@ export function startApi(environment: AppEnvironment = parseEnvironment()) {
   }
 
   const database = createDatabase(environment.DATABASE_URL);
+  const trustedProxyAddresses = new Set(parseTrustedProxyAddresses(environment.TRUSTED_PROXY_ADDRESSES));
   const auth = createIdentity(database.db, environment);
+  const adminAccounts = createAdminAccountService(database.client, {
+    hash: async (password) => (await auth.$context).password.hash(password),
+  });
+  const socketAddresses = new WeakMap<Request, string | undefined>();
   const app = createApp({
     auth,
+    adminAccounts,
+    appOrigin: environment.APP_ORIGIN,
+    getClientAddress: (request) =>
+      resolveClientAddress(request, socketAddresses.get(request), trustedProxyAddresses),
+    loginRateLimiter: createLoginRateLimiter(database.client, environment.AUTH_SECRET!),
     checkDatabase: () => checkDatabase(database.db),
     staticRoot: resolve(import.meta.dir, "../../web/dist")
   });
   const server = Bun.serve({
     hostname: environment.HOST,
     port: environment.PORT,
-    fetch: app.fetch
+    fetch: (request, server) => {
+      socketAddresses.set(request, server.requestIP(request)?.address);
+      return app.fetch(request);
+    }
   });
 
   return {

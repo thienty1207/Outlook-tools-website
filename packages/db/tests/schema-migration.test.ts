@@ -25,6 +25,7 @@ const businessTables = [
   "signatures",
   "favorites",
   "audit_events",
+  "auth_login_limits",
   "user",
   "session",
   "account",
@@ -228,7 +229,7 @@ test("T02-01: concurrent and repeated migrations on a pristine database leave bu
   const history = await migrationClient`
     SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations
   ` as Array<{ count: number }>;
-  expect(Number(history[0]?.count)).toBe(1);
+  expect(Number(history[0]?.count)).toBe(2);
 });
 
 test("T02-02: duplicate room codes reject within a property and remain valid across properties", async () => {

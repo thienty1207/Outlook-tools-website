@@ -20,11 +20,15 @@
 | T06-02 | UNIT | Non-business security payload trên input có dạng field tên; payload chỉ dùng để test, không tạo/persist guest record | Escaped/sanitized; không thực thi. |
 | T06-03 | SEC | Editor gửi Nunjucks expression/include hoặc raw template source | Reject; không đọc file hoặc thực thi code. |
 | T06-04 | INT | Dùng synthetic template fixture với field bắt buộc thiếu hoặc giá trị synthetic do staff nhập trong test | Khi thiếu, missingFields và ready=false, không tự tạo giá/tổng/mã. Khi được nhập, chèn đúng giá trị đó sau validate/format; không tính hay suy diễn. |
-| T06-05 | INT | User sửa payment profile hoặc query draft profile | 403/404; chỉ approved đúng property trả qua render. |
-| T06-06 | E2E | Hai synthetic test users có signatures khác nhau trong isolated test environment | Render đúng người; không lấy chữ ký user khác; test accounts/signatures tự cleanup và không vào release. |
+| T06-05 | INT/SEC | User/editor/admin đọc và ghi payment profiles hoặc query draft profile | Chỉ admin được phép; user/editor bị 403/404, DB không đổi; chỉ approved đúng property trả qua render. **Integration gate DEFERRED tới SPEC-06.** |
+| T06-06 | E2E/SEC | Hai synthetic test users có signatures khác nhau trong isolated test environment; thử truy cập chéo, kể cả admin | Mỗi user chỉ đọc/sửa signature của mình; `allowAdmin: false` cho ownership check trừ khi policy được duyệt khác; cross-account trả 403/404 và DB không đổi. Fixtures tự cleanup. **Integration gate DEFERRED tới SPEC-06.** |
 | T06-07 | MANUAL | Reservation đối chiếu bốn mẫu Word chính thức với preview | Duyệt từng field, bố cục, wording, payment; thiếu mẫu hoặc approval thì BLOCKED, không demo bằng nội dung thay thế. |
 
 ## Gate và evidence
 - Case automated phải assert kết quả, status, side effects, DB/state khi liên quan; test lỗi không chỉ happy path.
 - Khi implement, ghi theo từng ID: PASS / FAIL / BLOCKED / NOT RUN, command, môi trường, evidence và nguyên nhân. Không suy diễn PASS từ code review.
 - Case MANUAL/OPS/PERF chưa có server/Outlook/approval vẫn BLOCKED hoặc NOT RUN; liệt kê trong release report. Chỉ mark SPEC done khi automated pass và manual gate cần thiết được xử lý đúng phase.
+
+### SPEC-03 authorization integration gate
+
+T03 independently tests role checks and `requireOwner`, including explicit denial of admin bypass for private user-owned data. These tests do not replace T06-05/T06-06 against real payment-profile/signature endpoints. Run those only when SPEC-06 implements the endpoints; until then they remain `DEFERRED`, not PASS.

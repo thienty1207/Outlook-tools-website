@@ -412,7 +412,7 @@ export const auditEvents = pgTable(
     ),
     check(
       "audit_events_changed_fields_allowlist",
-      sql`${table.changedFields} <@ ARRAY['status', 'body', 'conditions', 'included_text', 'subject_template', 'body_template', 'required_fields', 'details', 'active', 'display_name_vi', 'display_name_en', 'label_vi', 'label_en', 'normalized_alias', 'effective_from', 'effective_to']::text[]`,
+      sql`${table.changedFields} <@ ARRAY['status', 'body', 'conditions', 'included_text', 'subject_template', 'body_template', 'required_fields', 'details', 'active', 'display_name_vi', 'display_name_en', 'label_vi', 'label_en', 'normalized_alias', 'effective_from', 'effective_to', 'role', 'disabled']::text[]`,
     ),
   ],
 );

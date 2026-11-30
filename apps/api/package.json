@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "TZ=UTC bun --watch src/index.ts",
-    "build": "bun build src/index.ts --outdir dist --target=bun"
+    "build": "bun build src/index.ts --outdir dist --target=bun",
+    "auth:provision-initial-admin": "bun run src/provision-initial-admin.ts"
   },
   "dependencies": {
     "@brt/contracts": "workspace:*",
