@@ -86,3 +86,10 @@
 - [x] Complete a fresh read-only review of the complete change; no Critical/Important findings remained.
 - [x] Record final SPEC-02 acceptance, SPEC-03 progress, test results, deferred gates, and cleanup proof in the execution evidence.
 - [x] Commit the verified changes and push by ordinary fast-forward to the authorized `origin/main`; verify the remote hash after push.
+
+### Follow-up review correction
+
+- [x] Fix the Playwright web-server environment inheritance finding by starting the test API with an explicit child-process environment allowlist.
+- [x] Verify the allowlist with a spawned-process unit test and rerun the full suite against disposable loopback PostgreSQL; preserve zero-row and container-cleanup evidence.
+- [x] Complete a fresh read-only review; no actionable findings remained.
+- [ ] Commit and push this correction by ordinary fast-forward, then verify the remote hash.
