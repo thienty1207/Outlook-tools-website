@@ -19,6 +19,7 @@
   import EmailComposer from "./lib/EmailComposer.svelte";
   import KnowledgeBase from "./lib/KnowledgeBase.svelte";
   import Templates from "./lib/Templates.svelte";
+  import QuickCfm from "./lib/QuickCfm.svelte";
 
   type Role = "user" | "editor" | "admin";
   type CurrentUser = { id: string; displayName: string; role: Role };
@@ -33,6 +34,7 @@
   const isCatalogPage = initialPath === "/catalog";
   const isTemplatesPage = initialPath === "/templates";
   const isEmailPage = initialPath === "/email";
+  const isCfmPage = initialPath === "/cfm";
   let theme = $state<Theme>("light");
   let sessionState = $state<SessionState>("loading");
   let currentUser = $state<CurrentUser | null>(null);
@@ -286,7 +288,7 @@
 </script>
 
 <svelte:head>
-  <title>{isLoginPage ? "Sign in · BRT" : isAdminPage ? "User management · BRT" : isKnowledgeBasePage ? "Knowledge Base · BRT" : isCatalogPage ? "Catalog · BRT" : isTemplatesPage ? "Templates · BRT" : isEmailPage ? "Email composer · BRT" : "BRT · Workspace"}</title>
+  <title>{isLoginPage ? "Sign in · BRT" : isAdminPage ? "User management · BRT" : isKnowledgeBasePage ? "Knowledge Base · BRT" : isCatalogPage ? "Catalog · BRT" : isTemplatesPage ? "Templates · BRT" : isEmailPage ? "Email composer · BRT" : isCfmPage ? "Quick CFM · BRT" : "BRT · Workspace"}</title>
   <meta name="description" content="Secure internal workspace for approved reservation correspondence." />
 </svelte:head>
 
@@ -355,7 +357,7 @@
         <span class="brand-name">BRT</span>
       </a>
       <nav class="primary-nav" aria-label="Primary navigation">
-        <a class="nav-link" class:is-current={!isAdminPage && !isKnowledgeBasePage && !isCatalogPage && !isTemplatesPage && !isEmailPage} href="/" aria-current={!isAdminPage && !isKnowledgeBasePage && !isCatalogPage && !isTemplatesPage && !isEmailPage ? "page" : undefined}>
+        <a class="nav-link" class:is-current={!isAdminPage && !isKnowledgeBasePage && !isCatalogPage && !isTemplatesPage && !isEmailPage && !isCfmPage} href="/" aria-current={!isAdminPage && !isKnowledgeBasePage && !isCatalogPage && !isTemplatesPage && !isEmailPage && !isCfmPage ? "page" : undefined}>
           <Mail size={16} aria-hidden="true" /><span>Workspace</span>
         </a>
         <a class="nav-link" class:is-current={isKnowledgeBasePage} href="/knowledge-base" aria-current={isKnowledgeBasePage ? "page" : undefined}>
@@ -369,6 +371,9 @@
         </a>
         <a class="nav-link" class:is-current={isEmailPage} href="/email" aria-current={isEmailPage ? "page" : undefined}>
           <Mail size={16} aria-hidden="true" /><span>Email composer</span>
+        </a>
+        <a class="nav-link" class:is-current={isCfmPage} href="/cfm" aria-current={isCfmPage ? "page" : undefined}>
+          <FileText size={16} aria-hidden="true" /><span>Quick CFM</span>
         </a>
         {#if currentUser.role === "admin"}
           <a class="nav-link" class:is-current={isAdminPage} href="/admin/users" aria-current={isAdminPage ? "page" : undefined}>
@@ -469,6 +474,8 @@
       <Templates role={currentUser.role} />
     {:else if isEmailPage}
       <EmailComposer />
+    {:else if isCfmPage}
+      <QuickCfm />
     {:else}
       <main id="workspace" class="main-content">
         <div class="page-heading">
