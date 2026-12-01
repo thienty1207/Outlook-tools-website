@@ -1,7 +1,7 @@
 # TEST-02 — Schema và migration (không seed production data)
 
 **Linked spec:** [SPEC-02](../specs/SPEC-02-database.md)  
-**Status (30/11/2026):** SPEC-02 acceptance PASS for applicable scope; SPEC-09 and SPEC-13 dependent T02-06 subcases are DEFERRED; T02-07 is N/A for the first migration.
+**Status (01/12/2026):** SPEC-02 acceptance PASS for applicable scope; the T02-06 SPEC-09 CFM audit subcase now PASSes in the SPEC-09 isolated PostgreSQL suite; SPEC-13 production-operation subcases remain DEFERRED; T02-07 passed in the first real schema upgrade (recorded below).
 **Dependencies:** 01
 **Test fixtures:** Synthetic business fixtures and test accounts are allowed only in isolated test environments. Database integration tests use real PostgreSQL; fixture rows are automatically cleaned. Never use real customer, personal, payment, or other sensitive data as test input. Test records must not enter production migrations/seeds, production UI, or release artifacts. Synthetic fixtures verify technical behavior; they do not certify owner approval of production business content.
 
@@ -21,7 +21,7 @@
 | T02-03 | INT | Hai transaction PostgreSQL đồng thời approve synthetic revisions có effective range chồng nhau cho cùng logical key | Tối đa một commit; transaction còn lại bị reject sau khi chờ; không có hai approved revisions overlap; cleanup test DB loại bỏ records. |
 | T02-04 | INT | Với synthetic parent records hợp lệ, gửi amount âm, effective_to <= effective_from và FK không tồn tại | DB reject từng write; không có failed row/partial state sau rollback. |
 | T02-05 | INT | Round-trip synthetic `BIGINT` VND value và PostgreSQL `DATE` qua Drizzle schema | Không mất precision, trả `bigint` chính xác và ISO calendar date không đổi theo timezone; fixture transaction rollback. |
-| T02-06 | SEC | Inspect schema, test app role và khi SPEC-09 có generate CFM thì inspect audit events | SPEC-02 hiện tại: không có booking/guest/preview/derived amount schema; test app role không superuser/không có CREATE và không đọc/ghi payment profiles. CFM audit is deferred to SPEC-09; production role grants and backup/restore are deferred to SPEC-13. Do not mark deferred gates PASS here. |
+| T02-06 | SEC | Inspect schema, test app role và audit events sau CFM generation ở SPEC-09 | SPEC-02 schema/app-role criteria PASS; SPEC-09 audit subcase PASS theo bằng chứng bên dưới. Production role grants and backup/restore remain deferred to SPEC-13. |
 | T02-07 | INT | Nâng cấp DB từ schema revision trước có business rows | N/A cho migration đầu tiên: SPEC-01 không tạo schema nghiệp vụ hoặc migration tiền nhiệm. Bảo toàn synthetic rows sẽ là acceptance gate khi có schema-upgrade migration thực sự; không tạo migration giả để ép PASS. |
 
 ## Gate và evidence
@@ -41,7 +41,7 @@ Môi trường nghiệm thu: Bun 1.4.5; PostgreSQL 16 trong disposable `postgres
 | T02-04 | PASS | PostgreSQL rejected a negative rate, an empty effective window, and a missing service FK with expected constraint SQLSTATEs; savepoint checks and transaction rollback left no invalid rows. |
 | T02-05 | PASS | Drizzle round-tripped `999999999999n` as `bigint` and `2030-03-10` unchanged under `Pacific/Honolulu`; fixture writes and cleanup ran in one transaction. |
 | T02-06 / SPEC-02 subcase | PASS | Catalog scan found no booking/guest/preview/derived amount schema; isolated test app role was non-superuser, lacked database/schema CREATE, and had no payment-profile SELECT/INSERT/UPDATE. |
-| T02-06 / SPEC-09 CFM audit | DEFERRED | Execute when SPEC-09 implements CFM generation and emits audit events. Not run and not PASS. |
+| T02-06 / SPEC-09 CFM audit | PASS (01/12/2026) | SPEC-09 generated a ready CFM against isolated PostgreSQL. The audit row records actor, CFM action, template id/revision, timestamp and empty `changed_fields`; assertions confirmed guest/booking data is absent. See [SPEC-09 evidence](../../docs/execution/SPEC-09-2026-12-01.md). |
 | T02-06 / SPEC-13 production grants and backup/restore | DEFERRED | Execute during SPEC-13 production operations acceptance. Not run and not PASS. |
 | T02-07 | N/A (initial migration) | SPEC-01 had no previous BRT business schema revision. Preserve synthetic fixtures during the first real schema-upgrade migration; no synthetic migration was added. |
 
@@ -51,4 +51,4 @@ Command chính: `bun run test:database` với `BRT_TEST_DATABASE_URL` và `BRT_T
 
 Trạng thái ban đầu **N/A** vẫn đúng tại ngày 30/11: khi đó chưa có schema-upgrade migration nào. SPEC-03 sau đó bổ sung migration `0002_spec03_identity.sql`; acceptance gate T02-07 nay đã chạy trên PostgreSQL cô lập từ schema 0001 có một synthetic property row. Migration 0002 giữ nguyên row đó và tạo thêm cột `user.disabled` cùng bảng `auth_login_limits`; database nâng cấp tạm tự động bị drop.
 
-Evidence mới: `bun run test:database` — 10 passed, 0 failed, 115 assertions, bao gồm test T02-07. SPEC-02 schema behavior và business-function scope không đổi; kết quả được ghi nhận riêng tại [SPEC-03 execution evidence](../../docs/execution/SPEC-03-2026-12-01.md).
+Evidence mới: `bun run test:database` — 15 passed, 0 failed, 147 assertions, bao gồm T02-07 và các migration checks sau SPEC-04–SPEC-07. SPEC-02 schema behavior và business-function scope không đổi; kết quả migration T02-07 được ghi riêng tại [SPEC-03 execution evidence](../../docs/execution/SPEC-03-2026-12-01.md). T02-06/SPEC-09 audit evidence được ghi tại [SPEC-09 execution evidence](../../docs/execution/SPEC-09-2026-12-01.md).

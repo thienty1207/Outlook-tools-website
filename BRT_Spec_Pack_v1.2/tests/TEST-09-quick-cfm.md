@@ -1,7 +1,7 @@
 # TEST-09 — Quick CFM Generator và review form
 
 **Linked spec:** [SPEC-09](../specs/SPEC-09-quick-cfm.md)  
-**Status:** NOT RUN — đây là test plan cho AI coding agent, chưa phải test code hay kết quả test.  
+**Status:** PARTIAL — structured generation tests T09-01 through T09-08 are implemented and passed in isolated automated suites; T09-01 one-line parser integration is deferred until SPEC-08 grammar is approved. SPEC-09 acceptance remains open.
 **Dependencies:** 03, 05, 06, 08
 **Test fixtures:** Synthetic business fixtures and test accounts are allowed only in isolated test environments. Database integration tests use real PostgreSQL; fixture rows are automatically cleaned. Never use real customer, personal, payment, or other sensitive data as test input. Test records must not enter production migrations/seeds, production UI, or release artifacts. Synthetic fixtures verify technical behavior; they do not certify owner approval of production business content.
 
@@ -23,7 +23,24 @@
 | T09-05 | INT | Ngày checkout <= checkin hoặc unknown service khi bypass parser | 422; server không tin parser client. |
 | T09-06 | E2E | Edit text preview rồi sửa ngày booking | Modified indicator; sửa ngày invalidate preview, phải generate lại. |
 | T09-07 | SEC | Inspect DB, logs, browser storage sau generate/reload | Không lưu guestName/input/preview. |
-| T09-08 | E2E/INT | Synthetic test account đăng nhập vào môi trường cô lập có business tables rỗng, không có property/catalog/template/policy; thử generate/copy và gọi API trực tiếp | UI báo empty/unconfigured, không có default property/room/service/rate/template; Generate/Copy unavailable. API chặn và `ready=false`, không tạo preview/draft/fallback. Diagnostic output generic; test account tự cleanup. |
+| T09-08 | E2E/INT | Synthetic test account đăng nhập vào môi trường cô lập; chọn một property không có room/service/template/policy được duyệt; gọi generate và API trực tiếp. Fresh-database emptiness is separately checked by T02-01. | UI báo empty/unconfigured, không có default room/service/rate/template/policy; Generate/Copy unavailable. API chặn và `ready=false`, không tạo fallback. Diagnostic output generic; fixture và test account tự cleanup. |
+
+## Kết quả thực thi 01/12/2026
+
+| ID | Status | Evidence |
+|---|---|---|
+| T09-01 | PASS — structured path; DEFERRED — line parser | Playwright và API integration xác minh nhập booking có cấu trúc, resolve nguồn được duyệt và tạo preview. Grammar một dòng chưa được Reservation duyệt; không tạo parser syntax thay thế và không đánh dấu phần này PASS. |
+| T09-02 | PASS | Unit/API/PostgreSQL integration từ chối trường label/rate/revision client tự gửi; server dùng room/service labels, unit rate và revision hiện hành; room rate staff nhập được giữ nguyên, không nhân theo quantity/nights. |
+| T09-03 | PASS | PostgreSQL/API test block rate hết hạn, stay cắt hai revision, thiếu policy context và policy không áp dụng; response `ready:false`, không audit CFM thành công. |
+| T09-04 | PASS | PostgreSQL/API test resolve đủ EN/VI × RESORT/VILLA; Playwright đổi variant và xác nhận preview cũ bị xóa. |
+| T09-05 | PASS | API/PostgreSQL integration block ngày stay sai, room/service không tồn tại và rate không có hiệu lực. API unit tests block alias mơ hồ; direct endpoint validation does not rely on a parser. |
+| T09-06 | PASS | Playwright sửa nội dung preview thấy modified indicator; sửa ngày booking xóa preview để yêu cầu generate lại. |
+| T09-07 | PASS — local scope | PostgreSQL xác minh generation audit chỉ có actor/template/revision/event metadata, `changed_fields` rỗng, không có guest/booking content. Playwright xác minh guest name và preview không vào local/session storage và mất sau reload. Source review confirmed the local API has no request-body logging path; the optional error hook is not wired by the runtime entry point. Production log-retention/configuration review remains with SPEC-13. |
+| T09-08 | PASS — unconfigured property | PostgreSQL/API integration và Playwright dùng property synthetic không có approved room/service/template/policy; không có giá trị mặc định, generation bị chặn. T02-01 xác minh fresh migrated business tables rỗng. |
+
+Full-regression evidence: `bun run test` chạy trên disposable loopback PostgreSQL 16 với role migration/app tách biệt, synthetic fixtures tự cleanup và Playwright browser tests cô lập. Unit **104 passed / 485 assertions**; database **15 passed / 147 assertions**; integration **54 passed / 453 assertions**; built-server routing **1 passed / 11 assertions**; Playwright **19 passed**, gồm kiểm tra form tại desktop và viewport hẹp 390 px. Xem [SPEC-09 execution evidence](../../docs/execution/SPEC-09-2026-12-01.md) cho môi trường, command, cleanup và security review.
+
+Deferred acceptance gates: T09-01 line parsing waits for SPEC-08 owner-approved grammar. T06-07 real CFM content/template approval remains with Reservation. SPEC-13 production grants, ingress, backup/restore and live operations are not claimed as PASS.
 
 ## Gate và evidence
 - Case automated phải assert kết quả, status, side effects, DB/state khi liên quan; test lỗi không chỉ happy path.

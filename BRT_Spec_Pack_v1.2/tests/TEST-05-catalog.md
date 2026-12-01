@@ -47,4 +47,4 @@ Full-suite evidence: disposable loopback PostgreSQL 16, Bun 1.4.5 and Playwright
 
 - **NOT RUN — owner approval of actual property codes, labels, service amounts, inclusions, policy references, and aliases.** These production values must come from the approved owner source; synthetic tests do not certify business content.
 - **DEFERRED — production role grants, ingress/TLS, backup/restore and release operations** to SPEC-13. No production deployment was inspected or changed.
-- **DEFERRED — correspondence/CFM consumption of approved catalog values** to SPEC-09. No fake downstream business endpoint was introduced to satisfy this gate.
+- **Closed for technical CFM consumption by SPEC-09:** the real PostgreSQL generator resolves approved service rates and preserves unit/revision without calculating totals; see TEST-09 T09-02 and SPEC-09 evidence. This does not approve production rate values or close the SPEC-08 parser gate. No fake downstream endpoint was introduced.
