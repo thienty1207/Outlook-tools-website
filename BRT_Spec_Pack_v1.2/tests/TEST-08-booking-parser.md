@@ -1,7 +1,11 @@
 # TEST-08 — Parser booking một dòng
 
-**Linked spec:** [SPEC-08](../specs/SPEC-08-booking-parser.md)  
-**Status:** NOT RUN — đây là test plan cho AI coding agent, chưa phải test code hay kết quả test.  
+**Linked spec:** [SPEC-08](../specs/SPEC-08-booking-parser.md)
+
+**Execution evidence:** [SPEC-08 current evidence](../../docs/execution/SPEC-08-2026-12-01.md)
+
+**Status:** IN PROGRESS — parser/API/UI acceptance chưa chạy; isolated helper-unit evidence is recorded below.
+
 **Dependencies:** 03, 04, 05
 **Test fixtures:** Synthetic business fixtures and test accounts are allowed only in isolated test environments. Database integration tests use real PostgreSQL; fixture rows are automatically cleaned. Never use real customer, personal, payment, or other sensitive data as test input. Test records must not enter production migrations/seeds, production UI, or release artifacts. Synthetic fixtures verify technical behavior; they do not certify owner approval of production business content.
 
@@ -27,6 +31,21 @@
 | T08-09 | UNIT | Synthetic booking thiếu room/service quantity rõ ràng | Trường quantity tương ứng là `null`; parser không mặc định 1 hoặc suy ra số lượng. |
 | T08-10 | UNIT | Synthetic booking có check-in/check-out ở hai năm lịch liên tiếp | Parse ISO/Gregorian đúng; nights bằng chênh lệch calendar-date thực tế, không rollover đoán hoặc phụ thuộc timezone. |
 | T08-11 | UNIT | Synthetic staff-entered price values qua các dạng suffix, separators và VND digits | Áp dụng grammar/quy tắc decimal đã duyệt, chuẩn hóa đúng integer VND, format mơ hồ bị reject. |
+
+## Bằng chứng thành phần hiện tại — 01/12/2026
+
+Các kết quả sau chỉ xác nhận helper/contracts, không nghiệm thu toàn bộ test case hay SPEC-08:
+
+| Case | Trạng thái acceptance | Evidence hiện có |
+|---|---|---|
+| T08-03/T08-04 | BLOCKED | Date-range helper tests cover invalid/equal/reversed dates, no-year ambiguity and unsupported shorthand; full booking-line parser not implemented. |
+| T08-06 | BLOCKED | Exact code/alias and duplicate-service helper tests pass; full-line tokenization and API response are not implemented. |
+| T08-07 | BLOCKED | Request contract rejects empty input and 501 Unicode code points; full parser special-character and raw-body boundary tests remain. |
+| T08-09 | BLOCKED | Room/service token helpers preserve absent quantity as `null`; full-line grammar remains pending. |
+| T08-10 | BLOCKED | Cross-year date helper test passes under default TZ, UTC and America/Los_Angeles; full booking-line parser remains pending. |
+| T08-01/T08-02/T08-05/T08-08/T08-11 | NOT RUN | Depend on full-line grammar, isolated PostgreSQL integration, or owner-approved rate grammar as applicable. |
+
+Focused command: `bun test tests/unit/booking-parser.test.ts` — 8 passed / 31 assertions. Date-only subset ran under three timezones — 5 passed / 18 assertions each. `bun run typecheck` and `bun run lint` passed. No parser API, database fixture, UI, rate normalization, production data, or migration has been added.
 
 ## Gate và evidence
 - Case automated phải assert kết quả, status, side effects, DB/state khi liên quan; test lỗi không chỉ happy path.

@@ -1,8 +1,9 @@
 # SPEC-08 — Parser booking một dòng
 
-**Project:** BRT v1.2 · **Status:** Ready for implementation planning (not implemented)  
-**Dependencies:** 03, 04, 05  
-**Scope:** C01, C02, C03, C04, C05, C06, C07, C13 (chia sẻ với SPEC-09)  
+**Project:** BRT v1.2 · **Status:** In progress; full-line grammar, price grammar and endpoint acceptance remain pending
+
+**Dependencies:** 03, 04, 05
+**Scope:** C01, C02, C03, C04, C05, C06, C07, C13 (chia sẻ với SPEC-09)
 **Test contract:** [TEST-08](../tests/TEST-08-booking-parser.md)
 
 Đọc [README](../README.md) trước. Các quyết định chi tiết trong SPEC là đề xuất kỹ thuật cho agent, không phải chính sách khách sạn đã duyệt. Không tự mở rộng scope hoặc bypass release gates.

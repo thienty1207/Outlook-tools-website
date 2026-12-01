@@ -19,11 +19,14 @@ const businessTables = [
   "knowledge_topics",
   "aliases",
   "content_revisions",
+  "content_revision_aliases",
   "service_rate_revisions",
   "templates",
   "payment_profiles",
   "signatures",
   "favorites",
+  "email_favorites",
+  "email_favorite_topics",
   "audit_events",
   "auth_login_limits",
   "user",
@@ -229,7 +232,7 @@ test("T02-01: concurrent and repeated migrations on a pristine database leave bu
   const history = await migrationClient`
     SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations
   ` as Array<{ count: number }>;
-  expect(Number(history[0]?.count)).toBe(2);
+  expect(Number(history[0]?.count)).toBe(6);
 });
 
 test("T02-02: duplicate room codes reject within a property and remain valid across properties", async () => {
@@ -666,6 +669,7 @@ test("T02-06: schema stores no booking payload and the app role is not privilege
     "id",
     "occurred_at",
     "outcome",
+    "reason",
     "revision",
     "source",
   ]);

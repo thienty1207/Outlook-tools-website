@@ -90,7 +90,7 @@ GRANT CONNECT ON DATABASE brt_dev TO brt_app;
 \q
 ```
 
-In the same terminal, enter the two passwords you just set, configure a fresh auth secret, migrate, grant only the SPEC-03 table access, and provision the first admin:
+In the same terminal, enter the two passwords you just set, configure a fresh auth secret, migrate, then grant only the application table access needed by the current SPECs:
 
 ```bash
 read -rsp "brt_app password: " BRT_APP_PASSWORD; printf '\n'
@@ -106,14 +106,25 @@ unset BRT_MIGRATOR_PASSWORD
 docker exec -it brt-dev-db psql -U postgres -d brt_dev
 ```
 
-At the second `psql` prompt, grant the app role the auth and audit access required by SPEC-03, then exit:
+At the second `psql` prompt, grant the app role authentication, audit, Knowledge Base, Catalog, and Templates API access, then exit:
 
 ```sql
 GRANT USAGE ON SCHEMA public TO brt_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
   public."user", public.session, public.account, public.verification, public.auth_login_limits
 TO brt_app;
-GRANT INSERT ON TABLE public.audit_events TO brt_app;
+GRANT SELECT, INSERT ON TABLE public.audit_events TO brt_app;
+GRANT SELECT ON TABLE
+  public.properties, public.knowledge_topics, public.content_revisions,
+  public.content_revision_aliases
+TO brt_app;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.room_types, public.service_codes TO brt_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.aliases TO brt_app;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.service_rate_revisions TO brt_app;
+GRANT INSERT ON TABLE public.properties, public.knowledge_topics TO brt_app;
+GRANT INSERT, UPDATE ON TABLE public.content_revisions TO brt_app;
+GRANT INSERT, DELETE ON TABLE public.content_revision_aliases, public.aliases TO brt_app;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.templates, public.payment_profiles, public.signatures TO brt_app;
 \q
 ```
 
@@ -124,7 +135,7 @@ bun run auth:provision-initial-admin
 bun run dev
 ```
 
-The bootstrap asks for a display name, email, and a 16+ character password twice without echo. It refuses if any user row exists and has no default credential. Open [http://127.0.0.1:5173/login](http://127.0.0.1:5173/login) and enter the email/password you supplied. Only admins see **User management**. Vite listens on `127.0.0.1:5173` and proxies `/api` to Hono on `127.0.0.1:3000`. Keep the terminal with exported variables open while using `bun run dev`. Stop the local DB later with `docker stop brt-dev-db`; `docker start brt-dev-db` preserves its local container data. Never use a production or shared database for tests.
+The bootstrap asks for a display name, email, and a 16+ character password twice without echo. It refuses if any user row exists and has no default credential. Open [http://127.0.0.1:5173/login](http://127.0.0.1:5173/login) and enter the email/password you supplied. Only admins see **User management**. **Knowledge Base** is at [http://127.0.0.1:5173/knowledge-base](http://127.0.0.1:5173/knowledge-base); **Catalog** is at [http://127.0.0.1:5173/catalog](http://127.0.0.1:5173/catalog). Enter only owner-approved property codes, labels, service rates, inclusions, policy references and aliases. Catalog lookup requires an explicit property, locale and date or stay window. Fresh databases stay empty until an operator adds real information. Vite listens on `127.0.0.1:5173` and proxies `/api` to Hono on `127.0.0.1:3000`. Keep the terminal with exported variables open while using `bun run dev`. Stop the local DB later with `docker stop brt-dev-db`; `docker start brt-dev-db` preserves its local container data. Never use a production or shared database for tests. Production role grants and deployment provisioning remain with SPEC-13.
 
 ### Production proxy identity for login rate limits
 
@@ -174,4 +185,6 @@ The application is not deployed or publicly served by SPEC-01. Source control ho
 
 ## Current implementation phase
 
-SPEC-01 and SPEC-02 remain accepted. SPEC-03 is implemented and accepted for its authentication, account lifecycle, UI, and middleware scope; approval, payment, signature, and favorite endpoint integration gates remain with SPEC-04, SPEC-06, and SPEC-07. SPEC-09 CFM-audit and SPEC-13 production operations remain deferred to their owning phases. The 42 business functions and deployment are not implemented here. See [SPEC-01](BRT_Spec_Pack_v1.2/specs/SPEC-01-foundation.md), [SPEC-02](BRT_Spec_Pack_v1.2/specs/SPEC-02-database.md), [SPEC-03](BRT_Spec_Pack_v1.2/specs/SPEC-03-identity.md), [TEST-02 evidence](BRT_Spec_Pack_v1.2/tests/TEST-02-database.md), [TEST-03 evidence](BRT_Spec_Pack_v1.2/tests/TEST-03-identity.md), and [SPEC-03 execution evidence](docs/execution/SPEC-03-2026-12-01.md).
+SPEC-01 through SPEC-05 are accepted for their implemented scope. SPEC-06 templates, payment profiles and personal signatures are implemented; automated TEST-06 T06-01–T06-06 passed in unit, isolated PostgreSQL/API and browser suites. Four Word source files have now been located in the original checkout's untracked `BRT_Spec_Pack_v1.2/wordBWPtemplates/` folder and rendered for review; T06-07 remains BLOCKED because one source includes a populated guest booking record and Reservation has not approved the BRT previews. No blank copies are required: use placeholders/synthetic isolated-test values in previews and keep real guest/payment values out of tests, evidence, production UI and release builds. Temporary render files were deleted after inspection; no source values were added to code, test fixtures, execution evidence, or release builds. SPEC-07 and automated TEST-07 T07-01–T07-08 are accepted for the implemented email-composer scope. SPEC-08 is in progress: date and exact-code helper units pass, while the staff booking-line format and rate grammar still require owner approval; no parser endpoint or UI is claimed complete. CFM audit and production rendering remain with SPEC-09, Outlook copy/send with SPEC-10, import/export with SPEC-11, and production operations with SPEC-13. The 42 business functions and production deployment are not complete. See [SPEC-01](BRT_Spec_Pack_v1.2/specs/SPEC-01-foundation.md), [SPEC-02](BRT_Spec_Pack_v1.2/specs/SPEC-02-database.md), [SPEC-03](BRT_Spec_Pack_v1.2/specs/SPEC-03-identity.md), [SPEC-04](BRT_Spec_Pack_v1.2/specs/SPEC-04-knowledge-base.md), [SPEC-05](BRT_Spec_Pack_v1.2/specs/SPEC-05-catalog.md), [SPEC-06](BRT_Spec_Pack_v1.2/specs/SPEC-06-templates.md), [TEST-06](BRT_Spec_Pack_v1.2/tests/TEST-06-templates.md), [SPEC-07](BRT_Spec_Pack_v1.2/specs/SPEC-07-email-composer.md), [TEST-07](BRT_Spec_Pack_v1.2/tests/TEST-07-email-composer.md), [SPEC-08](BRT_Spec_Pack_v1.2/specs/SPEC-08-booking-parser.md), [TEST-08](BRT_Spec_Pack_v1.2/tests/TEST-08-booking-parser.md), [TEST-02 evidence](BRT_Spec_Pack_v1.2/tests/TEST-02-database.md), [TEST-03 evidence](BRT_Spec_Pack_v1.2/tests/TEST-03-identity.md), [TEST-04 evidence](BRT_Spec_Pack_v1.2/tests/TEST-04-knowledge-base.md), [TEST-05 evidence](BRT_Spec_Pack_v1.2/tests/TEST-05-catalog.md), [SPEC-05 execution evidence](docs/execution/SPEC-05-2026-12-01.md), [SPEC-06 execution evidence](docs/execution/SPEC-06-2026-12-01.md), and [SPEC-07 execution evidence](docs/execution/SPEC-07-2026-12-01.md).
+
+Current SPEC-08 helper results and approval gates are tracked in [SPEC-08 execution evidence](docs/execution/SPEC-08-2026-12-01.md).

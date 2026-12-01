@@ -10,6 +10,17 @@ import {
 import type { Identity } from "./auth";
 import { AdminAccountError, type AdminAccountService } from "./admin-accounts";
 import { createAuthMiddleware } from "./auth-middleware";
+import { createEmailComposerRouter, createEmailFavoritesRouter } from "./email";
+import { createKnowledgeBaseAdminRouter, createKnowledgeBasePublicRouter } from "./knowledge-base";
+import type { KnowledgeBaseService } from "@brt/db";
+import { createCatalogAdminRouter, createCatalogPublicRouter } from "./catalog";
+import {
+  createPaymentProfilesAdminRouter,
+  createSignatureRouter,
+  createTemplatesAdminRouter,
+  createTemplatesPublicRouter,
+} from "./templates";
+import type { CatalogServiceApi, EmailFavoritesService, TemplateServiceApi } from "@brt/db";
 
 export interface AppDependencies {
   checkDatabase: () => Promise<void>;
@@ -22,6 +33,10 @@ export interface AppDependencies {
     clear(email: string | undefined): Promise<void>;
   };
   adminAccounts?: AdminAccountService;
+  knowledgeBase?: KnowledgeBaseService;
+  catalog?: CatalogServiceApi;
+  templates?: TemplateServiceApi;
+  emailFavorites?: EmailFavoritesService;
   staticRoot?: string;
 }
 
@@ -162,6 +177,31 @@ export function createApp(dependencies: AppDependencies) {
   });
 
   const requireAdmin = authMiddleware.requireRole("admin");
+  const requireEditor = authMiddleware.requireRole("editor", "admin");
+
+  app.route("/api/kb", createKnowledgeBasePublicRouter(dependencies.knowledgeBase));
+  app.route("/api/admin/kb", createKnowledgeBaseAdminRouter(dependencies.knowledgeBase, requireEditor, requireAdmin));
+  app.route("/api/catalog", createCatalogPublicRouter(dependencies.catalog));
+  app.route("/api/admin", createCatalogAdminRouter(dependencies.catalog, requireEditor, requireAdmin));
+  app.route("/api/templates", createTemplatesPublicRouter(dependencies.templates, dependencies.catalog, dependencies.knowledgeBase));
+  app.route("/api/admin/templates", createTemplatesAdminRouter(dependencies.templates, requireAdmin));
+  app.route("/api/admin/payment-profiles", createPaymentProfilesAdminRouter(dependencies.templates, requireAdmin));
+  app.route("/api/me", createSignatureRouter(dependencies.templates, authMiddleware.requireOwner(
+    async (context) => context.get("authPrincipal").userId,
+    { allowAdmin: false },
+  )));
+  const requireEmailFavoriteOwner = authMiddleware.requireOwner(async (context) => {
+    const id = context.req.param("id") ?? "";
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) return null;
+    if (!dependencies.emailFavorites) throw new Error("Favorite service is unavailable");
+    return dependencies.emailFavorites.getFavoriteOwnerId(id);
+  }, { allowAdmin: false });
+  app.route("/api/me", createEmailFavoritesRouter(dependencies.emailFavorites, requireEmailFavoriteOwner));
+  app.route("/api/email", createEmailComposerRouter({
+    knowledgeBase: dependencies.knowledgeBase,
+    catalog: dependencies.catalog,
+    templates: dependencies.templates,
+  }));
 
   app.get("/api/admin/users", requireAdmin, async (context) => {
     if (!dependencies.adminAccounts) {

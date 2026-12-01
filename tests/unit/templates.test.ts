@@ -1,0 +1,126 @@
+import { expect, test } from "bun:test";
+import {
+  templateBodySchema,
+  templateRenderRequestSchema,
+  templateScopeSchema,
+  templateTemplateCreateSchema,
+  templateVariantSchema,
+} from "../../packages/contracts/src/templates";
+import { deriveNights, renderTemplate } from "../../packages/domain/src/templates";
+import { parsePaymentProfileDetailsInput } from "../../apps/web/src/lib/payment-details";
+
+test("T06-01: accepts exactly the four CFM locale/variant combinations and an explicit email scope", () => {
+  const base = { propertyId: crypto.randomUUID(), kind: "CFM" };
+  for (const variant of ["RESORT", "VILLA"] as const) {
+    for (const locale of ["vi", "en"] as const) {
+      expect(templateScopeSchema.safeParse({ ...base, variant, locale }).success).toBe(true);
+    }
+  }
+  expect(templateScopeSchema.safeParse({ ...base, kind: "EMAIL", locale: "en" }).success).toBe(true);
+  expect(templateScopeSchema.safeParse({ ...base, locale: "vi" }).success).toBe(false);
+  expect(templateScopeSchema.safeParse({ ...base, variant: "EMAIL", locale: "vi" }).success).toBe(false);
+  expect(templateVariantSchema.safeParse("VILLA").success).toBe(true);
+});
+
+test("T06-02/T06-03: template body accepts only exact allowlisted placeholders, never Nunjucks code", () => {
+  expect(templateBodySchema.safeParse("<p>Hello {{ guestName }}</p>").success).toBe(true);
+  expect(templateBodySchema.safeParse("{{ 7 * 7 }}").success).toBe(false);
+  expect(templateBodySchema.safeParse("{% include '/etc/passwd' %}").success).toBe(false);
+  expect(templateBodySchema.safeParse("{{ guestName | safe }}").success).toBe(false);
+  expect(templateBodySchema.safeParse("{{ unknownField }}").success).toBe(false);
+  expect(templateTemplateCreateSchema.safeParse({
+    propertyId: crypto.randomUUID(),
+    kind: "CFM",
+    variant: "RESORT",
+    locale: "vi",
+    subjectTemplate: "{{ guestName }}",
+    bodyTemplate: "<p>{{ checkIn }}</p>",
+    requiredFields: ["guestName", "checkIn"],
+  }).success).toBe(true);
+});
+
+test("T06-01: invalid manual amounts fail schema parsing without throwing", () => {
+  const base = {
+    propertyId: crypto.randomUUID(),
+    kind: "EMAIL",
+    locale: "en",
+    asOf: "2030-02-01",
+  } as const;
+
+  expect(() => templateRenderRequestSchema.safeParse({ ...base, roomRateVnd: "not-an-amount" })).not.toThrow();
+  expect(templateRenderRequestSchema.safeParse({ ...base, roomRateVnd: "not-an-amount" }).success).toBe(false);
+  expect(templateRenderRequestSchema.safeParse({ ...base, roomRateVnd: "1000000000001" }).success).toBe(false);
+});
+
+test("T06-01/T06-02: renderer sanitizes markup and escapes untrusted values", () => {
+  const rendered = renderTemplate({
+    subjectTemplate: "Confirmation for {{ guestName }}",
+    bodyTemplate: "<table><tbody><tr><td>{{ guestName }}</td></tr></tbody></table><img src=x onerror=alert(1)><script>alert(1)</script>",
+    requiredFields: ["guestName"],
+    values: { guestName: "<img src=x>Synthetic guest" },
+  });
+
+  expect(rendered.ready).toBe(true);
+  expect(rendered.html).toContain("<table>");
+  expect(rendered.html).toContain("Synthetic guest");
+  expect(rendered.html).not.toContain("<img");
+  expect(rendered.html).not.toContain("<script");
+  expect(rendered.html).toContain("&lt;img src=x&gt;");
+  expect(rendered.text).toContain("Synthetic guest");
+  expect(rendered.subject).not.toContain("<img");
+});
+
+test("T06-04: missing required values block readiness without manufacturing values", () => {
+  const rendered = renderTemplate({
+    subjectTemplate: "{{ guestName }}",
+    bodyTemplate: "{{ guestName }} · {{ totalAmountManual }}",
+    requiredFields: ["guestName", "totalAmountManual"],
+    values: { guestName: "Synthetic guest" },
+  });
+
+  expect(rendered).toMatchObject({ ready: false, missingFields: ["totalAmountManual"] });
+  expect(rendered.subject).toBe("Synthetic guest");
+  expect(rendered.html).not.toContain("undefined");
+  expect(rendered.html).not.toContain("0");
+});
+
+test("T06-04: missing optional placeholders are reported without blocking readiness", () => {
+  const rendered = renderTemplate({
+    subjectTemplate: "Confirmation {{ confirmationNo }}",
+    bodyTemplate: "Hello {{ guestName }} · {{ invoiceInfo }}",
+    requiredFields: ["guestName"],
+    values: { guestName: "Synthetic guest" },
+  });
+
+  expect(rendered.ready).toBe(true);
+  expect(rendered.missingFields).toEqual(["confirmationNo", "invoiceInfo"]);
+  expect(rendered.requiredMissingFields).toEqual([]);
+});
+
+test("T06-05: payment details JSON accepts only bounded, non-empty string fields", () => {
+  expect(parsePaymentProfileDetailsInput('{"institution":" Synthetic bank "}')).toEqual({ institution: "Synthetic bank" });
+  expect(parsePaymentProfileDetailsInput('{"accountNumber":null}')).toBeNull();
+  expect(parsePaymentProfileDetailsInput('{"accountNumber":123}')).toBeNull();
+  expect(parsePaymentProfileDetailsInput('{"nested":{"instruction":"test"}}')).toBeNull();
+  expect(parsePaymentProfileDetailsInput("[]")).toBeNull();
+  expect(parsePaymentProfileDetailsInput("not json")).toBeNull();
+});
+
+test("T06-01: date difference derives nights without calculating any amount", () => {
+  expect(deriveNights("2030-02-27", "2030-03-01")).toBe(2);
+  expect(() => deriveNights("2030-03-01", "2030-02-27")).toThrow();
+  expect(() => deriveNights("2030-02-30", "2030-03-01")).toThrow();
+});
+
+test("T06-01: unit rate and explicit quantity are rendered as supplied, never multiplied", () => {
+  const rendered = renderTemplate({
+    subjectTemplate: "Services",
+    bodyTemplate: "{{ services }}",
+    requiredFields: ["services"],
+    values: { services: "Synthetic service — 80000 VND / PER_STAY · quantity 2" },
+  });
+
+  expect(rendered.ready).toBe(true);
+  expect(rendered.text).toContain("80000 VND / PER_STAY · quantity 2");
+  expect(rendered.text).not.toContain("160000");
+});

@@ -215,6 +215,30 @@ export const contentRevisions = pgTable(
   ],
 );
 
+export const contentRevisionAliases = pgTable(
+  "content_revision_aliases",
+  {
+    contentRevisionId: uuid("content_revision_id").notNull(),
+    locale: text("locale").notNull(),
+    normalizedAliases: text("normalized_aliases").array().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "content_revision_aliases_revision_fk",
+      columns: [table.contentRevisionId],
+      foreignColumns: [contentRevisions.id],
+    }).onDelete("restrict"),
+    uniqueIndex("content_revision_aliases_revision_locale_unique").on(
+      table.contentRevisionId,
+      table.locale,
+    ),
+    index("content_revision_aliases_locale_idx").on(table.locale),
+    check("content_revision_aliases_locale_valid", sql`${table.locale} IN ('vi', 'en')`),
+    check("content_revision_aliases_count_valid", sql`cardinality(${table.normalizedAliases}) <= 20`),
+    check("content_revision_aliases_no_nulls", sql`array_position(${table.normalizedAliases}, NULL::text) IS NULL`),
+  ],
+);
+
 export const serviceRateRevisions = pgTable(
   "service_rate_revisions",
   {
@@ -225,6 +249,7 @@ export const serviceRateRevisions = pgTable(
     amountVnd: bigint("amount_vnd", { mode: "bigint" }).notNull(),
     unit: rateUnit("unit").notNull(),
     includedText: text("included_text"),
+    policyReference: text("policy_reference"),
     effectiveFrom: date("effective_from", { mode: "string" }).notNull(),
     effectiveTo: date("effective_to", { mode: "string" }),
     status: revisionStatus("status").notNull().default("DRAFT"),
@@ -247,6 +272,10 @@ export const serviceRateRevisions = pgTable(
       "service_rate_revisions_amount_range",
       sql`${table.amountVnd} >= 0 AND ${table.amountVnd} <= 1000000000000`,
     ),
+    check(
+      "service_rate_revisions_policy_reference_valid",
+      sql`${table.policyReference} IS NULL OR (char_length(btrim(${table.policyReference})) BETWEEN 1 AND 160)`,
+    ),
     check("service_rate_revisions_revision_positive", sql`${table.revision} > 0`),
     check(
       "service_rate_revisions_effective_window_valid",
@@ -266,6 +295,7 @@ export const templates = pgTable(
     propertyId: uuid("property_id").references(() => properties.id, { onDelete: "restrict" }),
     kind: templateKind("kind").notNull(),
     locale: text("locale").notNull(),
+    variant: text("variant"),
     revision: integer("revision").notNull(),
     status: revisionStatus("status").notNull().default("DRAFT"),
     subjectTemplate: text("subject_template").notNull(),
@@ -279,6 +309,7 @@ export const templates = pgTable(
       sql`coalesce(${table.propertyId}, '00000000-0000-0000-0000-000000000000'::uuid)`,
       table.kind,
       table.locale,
+      sql`coalesce(${table.variant}, 'LEGACY')`,
       table.revision,
     ),
     uniqueIndex("templates_one_approved_per_scope_unique")
@@ -286,9 +317,14 @@ export const templates = pgTable(
         sql`coalesce(${table.propertyId}, '00000000-0000-0000-0000-000000000000'::uuid)`,
         table.kind,
         table.locale,
+        sql`coalesce(${table.variant}, 'LEGACY')`,
       )
       .where(sql`${table.status} = 'APPROVED'`),
     check("templates_locale_not_blank", sql`btrim(${table.locale}) <> ''`),
+    check(
+      "templates_variant_valid",
+      sql`${table.variant} IS NULL OR (${table.kind} = 'CFM' AND ${table.variant} IN ('RESORT', 'VILLA'))`,
+    ),
     check("templates_revision_positive", sql`${table.revision} > 0`),
     check("templates_subject_not_blank", sql`btrim(${table.subjectTemplate}) <> ''`),
     check("templates_body_not_blank", sql`btrim(${table.bodyTemplate}) <> ''`),
@@ -400,6 +436,7 @@ export const auditEvents = pgTable(
     outcome: auditOutcome("outcome").notNull(),
     source: auditSource("source").notNull(),
     changedFields: text("changed_fields").array().notNull().default(sql`ARRAY[]::text[]`),
+    reason: text("reason"),
   },
   (table) => [
     index("audit_events_entity_time_idx").on(table.entityType, table.entityId, table.occurredAt),
@@ -407,12 +444,16 @@ export const auditEvents = pgTable(
     check("audit_events_action_not_blank", sql`btrim(${table.action}) <> ''`),
     check("audit_events_entity_type_not_blank", sql`btrim(${table.entityType}) <> ''`),
     check(
+      "audit_events_reason_valid",
+      sql`${table.reason} IS NULL OR (char_length(btrim(${table.reason})) BETWEEN 3 AND 500)`,
+    ),
+    check(
       "audit_events_revision_positive",
       sql`${table.revision} IS NULL OR ${table.revision} > 0`,
     ),
     check(
       "audit_events_changed_fields_allowlist",
-      sql`${table.changedFields} <@ ARRAY['status', 'body', 'conditions', 'included_text', 'subject_template', 'body_template', 'required_fields', 'details', 'active', 'display_name_vi', 'display_name_en', 'label_vi', 'label_en', 'normalized_alias', 'effective_from', 'effective_to', 'role', 'disabled']::text[]`,
+      sql`${table.changedFields} <@ ARRAY['status', 'body', 'conditions', 'included_text', 'subject_template', 'body_template', 'required_fields', 'details', 'active', 'display_name_vi', 'display_name_en', 'label_vi', 'label_en', 'normalized_alias', 'effective_from', 'effective_to', 'role', 'disabled', 'code', 'name', 'topic_key', 'locale', 'label', 'content_type', 'aliases', 'amount_vnd', 'unit', 'policy_reference']::text[]`,
     ),
   ],
 );

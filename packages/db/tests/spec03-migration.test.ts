@@ -87,7 +87,7 @@ afterAll(async () => {
   if (migrationDirectory) await rm(migrationDirectory, { recursive: true, force: true });
 });
 
-test("T02-07: the first SPEC-03 schema upgrade preserves existing business rows", async () => {
+test("T02-07: schema upgrades preserve existing business rows through SPEC-05", async () => {
   const environment = {
     PATH: Bun.env.PATH ?? "",
     DATABASE_URL: dbUrl(isolatedUrl(appUrl, "BRT_TEST_APP_DATABASE_URL"), databaseName!),
@@ -126,5 +126,5 @@ test("T02-07: the first SPEC-03 schema upgrade preserves existing business rows"
   }]);
   expect(schema).toEqual([{ column_name: "disabled" }]);
   expect(limitTable).toEqual([{ name: "auth_login_limits" }]);
-  expect(Number((history[0] as { count: number }).count)).toBe(2);
+  expect(Number((history[0] as { count: number }).count)).toBe(6);
 });

@@ -1,7 +1,7 @@
 # TEST-04 — Knowledge Base, chính sách và workflow duyệt
 
 **Linked spec:** [SPEC-04](../specs/SPEC-04-knowledge-base.md)  
-**Status:** NOT RUN — đây là test plan cho AI coding agent, chưa phải test code hay kết quả test.  
+**Status:** PASS — current automated scope executed 2026-12-01. Production owner approval and later-spec gates remain deferred.
 **Dependencies:** 02, 03
 **Test fixtures:** Synthetic business fixtures and test accounts are allowed only in isolated test environments. Database integration tests use real PostgreSQL; fixture rows are automatically cleaned. Never use real customer, personal, payment, or other sensitive data as test input. Test records must not enter production migrations/seeds, production UI, or release artifacts. Synthetic fixtures verify technical behavior; they do not certify owner approval of production business content.
 
@@ -14,20 +14,36 @@
 - Test files executable đề xuất: `tests/unit/knowledge-base.test.ts`, `tests/integration/knowledge-base.test.ts`, `tests/e2e/knowledge-base.spec.ts` (chỉ tạo loại áp dụng). Không overwrite file Markdown này. Không chạy destructive tests lên production.
 
 ## Test cases
-| ID | Level | Input / thao tác | Expected result |
+| ID | Level | Input / thao tác | Expected result | Result / evidence |
 |---|---|---|---|
-| T04-01 | UNIT | Tìm synthetic alias/code fixtures trong test process | Đúng gợi ý canonical; exact code đứng trước fuzzy; không tạo production records. |
-| T04-02 | INT | Approved VI, draft EN, expired VI và property khác | Chỉ approved còn hạn đúng property/locale được trả. |
-| T04-03 | INT | Edit approved revision | Không sửa trực tiếp; tạo draft mới; current giữ nguyên. |
-| T04-04 | INT | Approve range overlap hoặc condition invalid | 422/409; không publish. |
-| T04-05 | UNIT | Child policy cần tuổi nhưng tuổi chưa nhập | MISSING_CONTEXT; không tự suy luận. |
-| T04-06 | E2E/SEC | Editor tạo/sửa draft; user/editor cố approve/retire; admin approve; user search | Chỉ editor/admin quản lý draft; chỉ admin approve/retire; user không đọc draft; denied writes không đổi DB/audit; sau approve user thấy đúng revision. **SPEC-03 middleware đã test độc lập; endpoint integration DEFERRED tới SPEC-04, chưa PASS.** |
+| T04-01 | UNIT/INT | Tìm alias/code, trùng kết quả, Unicode/Vietnamese fold và service-code alias | Exact canonical trước fuzzy; trả mọi kết quả; nhân viên tự chọn; không có business records production. | PASS — 6 unit tests; PostgreSQL service/topic alias search returns ambiguous candidates without selecting. |
+| T04-02 | INT | Approved VI, draft EN, expired VI và property khác | Chỉ approved còn hạn đúng property/locale được trả. | PASS — isolated PostgreSQL test verifies approval, effective dates, property and locale filters. |
+| T04-03 | INT | Edit approved revision, tạo revision đồng thời, sửa aliases nháp | Revision đã duyệt bất biến; revision numbers duy nhất; alias nháp không thay đổi search tới khi được duyệt. | PASS — 4 PostgreSQL cases including 8 concurrent creates, aliases-only PATCH, before/after-approval search, and audit rows. |
+| T04-04 | INT | Approve range overlap hoặc condition invalid | 422/409; không publish, không ghi audit thành công. | PASS — PostgreSQL verifies DRAFT state and unchanged audit counts after rejection. |
+| T04-05 | UNIT | Child policy cần tuổi nhưng tuổi chưa nhập | MISSING_CONTEXT; không tự suy luận; không eval code. | PASS — unit tests verify missing context, declared ranges and exact-match conditions. |
+| T04-06 | INT/E2E/SEC | User/editor/admin qua API thật; Origin sai; UUID sai; approve/retire; user search; keyboard/mobile UI | Chỉ editor/admin quản lý draft; chỉ admin approve/retire; user không đọc draft; denied writes không đổi state; explicit selection; responsive navigation. | PASS — real PostgreSQL user/editor/admin sessions, API Origin/RBAC/date/bounds/UUID/audit checks, plus 9 Playwright tests including 2 Knowledge Base flows. |
 
 ## Gate và evidence
 - Case automated phải assert kết quả, status, side effects, DB/state khi liên quan; test lỗi không chỉ happy path.
 - Khi implement, ghi theo từng ID: PASS / FAIL / BLOCKED / NOT RUN, command, môi trường, evidence và nguyên nhân. Không suy diễn PASS từ code review.
 - Case MANUAL/OPS/PERF chưa có server/Outlook/approval vẫn BLOCKED hoặc NOT RUN; liệt kê trong release report. Chỉ mark SPEC done khi automated pass và manual gate cần thiết được xử lý đúng phase.
 
+### Execution evidence — 2026-12-01
+
+- Environment: Bun 1.4.5, PostgreSQL 16.16 in an ephemeral loopback-only Docker container; separate non-superuser migration/app roles; random synthetic accounts and business fixtures; each TEST-04 API integration suite creates and force-drops its own `_test` database. E2E fixtures are automatically deleted. No customer or sensitive data was used.
+- `bash .superpowers/sdd/2026-12-01-spec-04-knowledge-base/run-test.sh bun run test`: unit 46/46 (276 assertions), integration 27/27 (195 assertions), browser foundation 1/1, Playwright 9/9. The suite includes web/API builds.
+- `bash .superpowers/sdd/2026-12-01-spec-04-knowledge-base/run-test.sh bun run test:database`: PostgreSQL migration/schema tests 11/11 (119 assertions), including fresh-database emptiness, previous-spec upgrade preservation, and legacy alias backfill.
+- `bun run typecheck`: pass, 0 errors and 0 warnings. `bun run lint`: pass. `bun audit`: no vulnerabilities in 284 packages. The web build transformed 4,749 modules; API build bundled 771 modules.
+- Independent code review found no remaining concrete correctness/security risk. The initial security pass found a low-severity draft-alias approval-boundary issue; it was fixed by storing alias sets per revision and verified with PostgreSQL tests. Final snapshot review reported no findings.
+- Fresh production databases remain empty. Migration only copies existing topic aliases to associated revisions to preserve existing data; it adds no business seed rows.
+
+### Deferred gates at owning phases
+
+- Property-owner approval and entry of real property policies remain an operational gate; missing approved records remain empty/unconfigured.
+- Canonical service-code/rate lifecycle remains SPEC-05-owned. SPEC-04 alias maintenance/search was verified against an existing synthetic service-code row in isolated PostgreSQL; this does not mark SPEC-05 acceptance.
+- Downstream correspondence/CFM generation remains SPEC-09-owned and was not stubbed with a fake endpoint.
+- Production runtime-role grants, ingress/deployment and backup/restore remain SPEC-13-owned. README contains least-privilege local development grants only; no production database was used.
+
 ### SPEC-03 authorization integration gate
 
-`requireAuth`/`requireRole` role matrix được test độc lập trong TEST-03. Khi SPEC-04 tạo endpoint thật, chạy T04-06 end-to-end trên isolated PostgreSQL và xác nhận denied actions không ghi revision/audit rows. Trước khi chạy endpoint thật, gate vẫn `DEFERRED`, không đánh dấu PASS.
+Closed by TEST-04: real user/editor/admin sessions exercised draft create/edit, approve, retire, and public search against isolated PostgreSQL. Denied roles leave revisions and audit state unchanged. This closes the endpoint gate without changing the independent SPEC-03 middleware evidence.

@@ -10,6 +10,7 @@
   "dependencies": {
     "@brt/contracts": "workspace:*",
     "@brt/db": "workspace:*",
+    "@brt/domain": "workspace:*",
     "better-auth": "1.7.29",
     "hono": "4.13.23"
   }

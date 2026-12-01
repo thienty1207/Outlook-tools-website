@@ -1,7 +1,7 @@
 # TEST-07 — Smart Email Composer
 
 **Linked spec:** [SPEC-07](../specs/SPEC-07-email-composer.md)  
-**Status:** NOT RUN — đây là test plan cho AI coding agent, chưa phải test code hay kết quả test.  
+**Status (01/12/2026):** Automated T07-01–T07-08 **PASS**; accepted for implemented SPEC-07 scope. Production-content approval, Outlook integration and deployment remain deferred to their owning specifications.
 **Dependencies:** 03, 04, 05, 06
 **Test fixtures:** Synthetic business fixtures and test accounts are allowed only in isolated test environments. Database integration tests use real PostgreSQL; fixture rows are automatically cleaned. Never use real customer, personal, payment, or other sensitive data as test input. Test records must not enter production migrations/seeds, production UI, or release artifacts. Synthetic fixtures verify technical behavior; they do not certify owner approval of production business content.
 
@@ -21,7 +21,7 @@
 | T07-03 | INT | Thiếu tuổi cho child policy; policy xung đột | 422 với field/topic cụ thể; ready=false; không copy. |
 | T07-04 | INT | Đổi locale sang VI nhưng topic không có VI | Block, không tự dịch hoặc fallback EN. |
 | T07-05 | INT | Synthetic topic fixture có rate hết hạn hoặc client sửa approved rate | Reject giá hết hạn/override; giá được duyệt hoặc do nhân viên nhập rõ chỉ được chèn sau chuẩn hóa định dạng, giữ nguyên giá trị số; không tính thêm giá/tổng. |
-| T07-06 | E2E/SEC | Sửa draft, lưu favorite, rồi user khác và admin thử xem/xóa favorite đó | Favorite chỉ còn topic selection; draft không được persist; chỉ chủ sở hữu quản lý được favorite, admin không bypass ownership; denied actions không đổi DB. **Integration gate DEFERRED tới SPEC-07.** |
+| T07-06 | E2E/SEC | Sửa draft, lưu favorite, rồi user khác và admin thử xem/xóa favorite đó | Favorite chỉ còn topic selection; draft không được persist; chỉ chủ sở hữu quản lý được favorite, admin không bypass ownership; denied actions không đổi DB. Endpoint integration is exercised in the PostgreSQL/API suite and listed in the acceptance results below. |
 | T07-07 | INT | Favorite lưu topic rồi topic retired | Khi dùng lại báo lỗi và yêu cầu chọn mới. |
 | T07-08 | E2E/INT | Synthetic test account đăng nhập vào môi trường cô lập có business tables rỗng và property/locale chưa cấu hình topic, policy hoặc template; thử generate và gọi API trực tiếp | UI báo empty/unconfigured, không có nội dung/topic gợi ý production, Generate/Copy unavailable; API trả blocking response, `ready=false`, không draft/fallback. Diagnostic output generic; account tự cleanup. |
 
@@ -30,6 +30,30 @@
 - Khi implement, ghi theo từng ID: PASS / FAIL / BLOCKED / NOT RUN, command, môi trường, evidence và nguyên nhân. Không suy diễn PASS từ code review.
 - Case MANUAL/OPS/PERF chưa có server/Outlook/approval vẫn BLOCKED hoặc NOT RUN; liệt kê trong release report. Chỉ mark SPEC done khi automated pass và manual gate cần thiết được xử lý đúng phase.
 
-### SPEC-03 authorization integration gate
+## Kết quả thực thi — 01/12/2026
 
-T03 independently tests owner match/mismatch and explicit `allowAdmin: false`; chưa có favorites endpoint để test tích hợp. Chạy ownership/cross-account checks khi SPEC-07 implement API thật; gate hiện `DEFERRED`, không phải PASS.
+Môi trường: Bun 1.4.5, PostgreSQL 16 disposable Docker container chỉ bind loopback, database kiểm thử `_test`, migration/app roles riêng, database con do từng suite tạo và tự drop. Required gates were enabled: `BRT_REQUIRE_IDENTITY_TEST_DB=1`, `BRT_REQUIRE_CATALOG_TEST_DB=1`, `BRT_REQUIRE_SPEC06_MIGRATION_TEST_DB=1`, `BRT_REQUIRE_SPEC07_MIGRATION_TEST_DB=1`, `BRT_REQUIRE_EMAIL_FAVORITES_TEST_DB=1`, and `BRT_REQUIRE_EMAIL_COMPOSER_TEST_DB=1`. Không truy cập production; fixtures là synthetic và teardown/container cleanup đã chạy.
+
+| ID | Status | Evidence |
+|---|---|---|
+| T07-01 | PASS | Playwright xác minh property/locale selection, loading state, alias search, click/keyboard topic selection, editable in-memory preview và navigation cho user/editor/admin. |
+| T07-02 | PASS | Unit/domain tests xác minh canonical alias dedupe giữ thứ tự; Playwright chọn alias và canonical topic mà không tạo duplicate. |
+| T07-03 | PASS | PostgreSQL/API tests xác minh thiếu child age và policy conflict trả 422, `ready=false`, với issue gắn đúng topic/field. |
+| T07-04 | PASS | PostgreSQL/API test chọn VI khi chỉ có approved EN source trả blocking response; không dịch hoặc fallback. |
+| T07-05 | PASS | API tests xác minh giá chỉ lấy từ Catalog revision đang hiệu lực; hết hạn/client override bị chặn; staff-entered price chỉ được chèn theo policy đã bật rõ ràng. Không có phép tính giá/tổng. |
+| T07-06 | PASS | API kiểm tra user/editor/admin cross-account delete bị 403 và DB không đổi; owner có thể xóa. Playwright xác minh favorite chỉ lưu selection metadata, draft không nằm trong browser storage. Đã đóng integration gate được defer từ TEST-03. |
+| T07-07 | PASS | PostgreSQL/API và Playwright xác minh favorite giữ topic IDs nhưng lần dùng lại resolve revision hiện tại; retired topic không tạo draft và nút Use favorite bị disable. |
+| T07-08 | PASS | PostgreSQL/API và Playwright dùng property chưa cấu hình để xác minh empty/unconfigured state, không có fallback content, `ready=false`, Generate unavailable; loading/error state hiển thị và lỗi có thể retry. |
+
+### Lệnh và kết quả
+
+- Full regression trên PostgreSQL 16 mới, disposable và loopback-only: `bun run test` với sáu `BRT_REQUIRE_*` gates ở trên — unit **78 passed / 392 assertions**; database migrations **15 passed / 146 assertions**; API/integration **48 passed / 386 assertions**; built-server smoke **1 passed / 11 assertions**; Playwright **15 passed**; tổng **157 automated tests, 0 failures**. Build web/API trong suite đều thành công.
+- Fixtures và test accounts chỉ được tạo trong database `_test` cô lập; integration/E2E kiểm tra cleanup; runner drop child databases và shell trap xóa container sau run.
+- `bun run typecheck`, `bun run lint`, `bun run build`, `bun audit`, `git diff --check`: ghi kết quả cuối trong [SPEC-07 execution evidence](../../docs/execution/SPEC-07-2026-12-01.md).
+- Codex Security diff scan kết thúc với 0 finding trong snapshot 83 changed-file inventory; phạm vi, snapshot digest và giới hạn được ghi trong execution evidence. Static scan không phải kiểm thử production deployment.
+
+### Gates còn lại
+
+- SPEC-06 T06-07: **BLOCKED** pending Reservation approval of the four sanitized BRT previews. Four files were found; one has a populated guest booking record. Blank source copies are not required; preview booking values are placeholders, and real guest/payment values stay out of test artifacts.
+- Actual Outlook copy/send (SPEC-10), CFM audit/rendering (SPEC-09), import/export (SPEC-11), production ingress/operations (SPEC-13): **DEFERRED** tại spec sở hữu; không được tính là TEST-07 PASS.
+- Không có production business content hoặc production deployment để nghiệm thu trong TEST-07. Synthetic fixtures chỉ xác minh hành vi kỹ thuật.

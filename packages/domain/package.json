@@ -4,5 +4,13 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@brt/contracts": "workspace:*",
+    "fuse.js": "^7.5.0",
+    "sanitize-html": "2.18.2"
+  },
+  "devDependencies": {
+    "@types/sanitize-html": "^2.16.2"
   }
 }

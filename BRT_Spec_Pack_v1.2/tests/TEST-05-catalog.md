@@ -1,7 +1,7 @@
 # TEST-05 — Danh mục phòng, dịch vụ và giá phụ thu
 
 **Linked spec:** [SPEC-05](../specs/SPEC-05-catalog.md)  
-**Status:** NOT RUN — đây là test plan cho AI coding agent, chưa phải test code hay kết quả test.  
+**Status:** EXECUTED — automated current-scope acceptance PASS (2026-12-01); owner/production gates are deferred below.
 **Dependencies:** 02, 03, 04
 **Test fixtures:** Synthetic business fixtures and test accounts are allowed only in isolated test environments. Database integration tests use real PostgreSQL; fixture rows are automatically cleaned. Never use real customer, personal, payment, or other sensitive data as test input. Test records must not enter production migrations/seeds, production UI, or release artifacts. Synthetic fixtures verify technical behavior; they do not certify owner approval of production business content.
 
@@ -22,8 +22,29 @@
 | T05-04 | INT | Editor tạo draft rate rồi user query | Không thấy draft; admin approve mới thấy. |
 | T05-05 | UNIT | Kiểm tra ranh giới/ràng buộc integer theo schema đã duyệt | Giá ngoài ràng buộc bị reject; không cần tạo business record giả. |
 | T05-06 | INT | Deactivate room code đang được sử dụng | Không xóa revision; lookup mới không chọn mã inactive. |
+| T05-07 | E2E | Tạo 101 synthetic rate revisions trong PostgreSQL test cô lập, tải các trang lịch sử qua UI | Trang đầu giữ 100 revision mới nhất; nhân viên tải được trang cũ hơn và xem revision đầu tiên. Fixture tự cleanup. |
+
+## Execution results — 2026-12-01
+
+| ID | Result | Executed evidence |
+|---|---|---|
+| T05-01 | PASS | `tests/integration/catalog.test.ts`: fresh migrated catalog is empty; room labels and alias lookup remain property/locale scoped. Browser confirms empty/unconfigured states before configuration. |
+| T05-02 | PASS | PostgreSQL/API tests verify approved rate inside its effective window, explicit date/stay window, no stale fallback, and no amount for missing/conflicting windows. |
+| T05-03 | PASS | Unit and PostgreSQL tests verify half-open boundary behavior, partial/multiple-window conflict without amount, overlap rejection, and unchanged draft/audit state on conflict. |
+| T05-04 | PASS | PostgreSQL/API and Playwright verify editor drafts remain hidden from user lookup until admin approval; retirement records reason and preserves the immutable revision. |
+| T05-05 | PASS | `tests/unit/catalog.test.ts` verifies strict integer VND grammar, `0` and `10^12` boundaries, and rejects decimal, exponent, negative, leading-zero and over-limit values. |
+| T05-06 | PASS | PostgreSQL/API and Playwright verify soft deactivation, preserved mapping/revision history, and exclusion of inactive room codes from public lookup. |
+| T05-07 | PASS | `tests/e2e/catalog.spec.ts` inserts 100 synthetic older revisions beside revision 1 (101 total), verifies the newest 100 render, then loads and sees revision 1. Teardown removes the property, codes, revisions, audit rows and identities. |
+
+Full-suite evidence: disposable loopback PostgreSQL 16, Bun 1.4.5 and Playwright Chromium. `bash .superpowers/sdd/2026-12-01-spec-04-knowledge-base/run-test.sh env BRT_REQUIRE_CATALOG_TEST_DB=1 bun run test` passed 57 unit tests (307 assertions), 37 integration tests (245 assertions), one built-server HTTP test and 10 Playwright scenarios. `... bun run test:database` passed 12 migration/schema tests (124 assertions) against a pristine isolated database. `bun run typecheck`, `bun run lint`, `bun run build`, `bun audit` (284 packages, no vulnerabilities) and `git diff --check` passed. See [execution evidence](../../docs/execution/SPEC-05-2026-12-01.md) for environment, cleanup, and scan scope.
 
 ## Gate và evidence
 - Case automated phải assert kết quả, status, side effects, DB/state khi liên quan; test lỗi không chỉ happy path.
-- Khi implement, ghi theo từng ID: PASS / FAIL / BLOCKED / NOT RUN, command, môi trường, evidence và nguyên nhân. Không suy diễn PASS từ code review.
-- Case MANUAL/OPS/PERF chưa có server/Outlook/approval vẫn BLOCKED hoặc NOT RUN; liệt kê trong release report. Chỉ mark SPEC done khi automated pass và manual gate cần thiết được xử lý đúng phase.
+- Synthetic fixtures and test accounts existed only in an isolated loopback `_test` database and were automatically cleaned; no customer or sensitive data was used. Fresh schema migration produced no business rows.
+- The reviewed independent alias concern is resolved by the approved SPEC-04 contract: ambiguous aliases return every candidate for explicit staff selection (`T04-01/S05`); Catalog does not auto-select a service. Enforcing unique aliases would contradict this contract.
+
+## Deferred acceptance gates
+
+- **NOT RUN — owner approval of actual property codes, labels, service amounts, inclusions, policy references, and aliases.** These production values must come from the approved owner source; synthetic tests do not certify business content.
+- **DEFERRED — production role grants, ingress/TLS, backup/restore and release operations** to SPEC-13. No production deployment was inspected or changed.
+- **DEFERRED — correspondence/CFM consumption of approved catalog values** to SPEC-09. No fake downstream business endpoint was introduced to satisfy this gate.

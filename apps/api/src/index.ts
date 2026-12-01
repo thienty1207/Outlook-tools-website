@@ -1,10 +1,12 @@
 import { resolve } from "node:path";
 import { checkDatabase, createDatabase } from "@brt/db";
+import { createCatalogService, createEmailFavoritesService, createKnowledgeBaseService, createTemplateService } from "@brt/db";
 import { createAdminAccountService } from "./admin-accounts";
 import { createIdentity } from "./auth";
 import { createLoginRateLimiter } from "./login-rate-limiter";
 import { parseTrustedProxyAddresses, resolveClientAddress } from "./client-address";
 import { createApp } from "./app";
+import { serveApi } from "./http-server";
 import { parseEnvironment, type AppEnvironment } from "./config/env";
 
 export function startApi(environment: AppEnvironment = parseEnvironment()) {
@@ -18,10 +20,18 @@ export function startApi(environment: AppEnvironment = parseEnvironment()) {
   const adminAccounts = createAdminAccountService(database.client, {
     hash: async (password) => (await auth.$context).password.hash(password),
   });
+  const knowledgeBase = createKnowledgeBaseService(database.db);
+  const catalog = createCatalogService(database.db);
+  const templates = createTemplateService(database.db);
+  const emailFavorites = createEmailFavoritesService(database.db);
   const socketAddresses = new WeakMap<Request, string | undefined>();
   const app = createApp({
     auth,
     adminAccounts,
+    knowledgeBase,
+    catalog,
+    templates,
+    emailFavorites,
     appOrigin: environment.APP_ORIGIN,
     getClientAddress: (request) =>
       resolveClientAddress(request, socketAddresses.get(request), trustedProxyAddresses),
@@ -29,7 +39,7 @@ export function startApi(environment: AppEnvironment = parseEnvironment()) {
     checkDatabase: () => checkDatabase(database.db),
     staticRoot: resolve(import.meta.dir, "../../web/dist")
   });
-  const server = Bun.serve({
+  const server = serveApi({
     hostname: environment.HOST,
     port: environment.PORT,
     fetch: (request, server) => {

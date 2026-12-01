@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     ArrowRight,
+    BookOpen,
     FileText,
     KeyRound,
     LogOut,
@@ -8,11 +9,16 @@
     Moon,
     Shield,
     Sun,
+    Tags,
     UserPlus,
     Users,
   } from "@lucide/svelte";
   import { onMount } from "svelte";
   import { nextTheme, resolveTheme, type Theme } from "./lib/theme";
+  import Catalog from "./lib/Catalog.svelte";
+  import EmailComposer from "./lib/EmailComposer.svelte";
+  import KnowledgeBase from "./lib/KnowledgeBase.svelte";
+  import Templates from "./lib/Templates.svelte";
 
   type Role = "user" | "editor" | "admin";
   type CurrentUser = { id: string; displayName: string; role: Role };
@@ -23,6 +29,10 @@
   const initialPath = window.location.pathname;
   const isLoginPage = initialPath === "/login";
   const isAdminPage = initialPath === "/admin/users";
+  const isKnowledgeBasePage = initialPath === "/knowledge-base";
+  const isCatalogPage = initialPath === "/catalog";
+  const isTemplatesPage = initialPath === "/templates";
+  const isEmailPage = initialPath === "/email";
   let theme = $state<Theme>("light");
   let sessionState = $state<SessionState>("loading");
   let currentUser = $state<CurrentUser | null>(null);
@@ -276,7 +286,7 @@
 </script>
 
 <svelte:head>
-  <title>{isLoginPage ? "Sign in · BRT" : isAdminPage ? "User management · BRT" : "BRT · Workspace"}</title>
+  <title>{isLoginPage ? "Sign in · BRT" : isAdminPage ? "User management · BRT" : isKnowledgeBasePage ? "Knowledge Base · BRT" : isCatalogPage ? "Catalog · BRT" : isTemplatesPage ? "Templates · BRT" : isEmailPage ? "Email composer · BRT" : "BRT · Workspace"}</title>
   <meta name="description" content="Secure internal workspace for approved reservation correspondence." />
 </svelte:head>
 
@@ -345,8 +355,20 @@
         <span class="brand-name">BRT</span>
       </a>
       <nav class="primary-nav" aria-label="Primary navigation">
-        <a class="nav-link" class:is-current={!isAdminPage} href="/" aria-current={!isAdminPage ? "page" : undefined}>
+        <a class="nav-link" class:is-current={!isAdminPage && !isKnowledgeBasePage && !isCatalogPage && !isTemplatesPage && !isEmailPage} href="/" aria-current={!isAdminPage && !isKnowledgeBasePage && !isCatalogPage && !isTemplatesPage && !isEmailPage ? "page" : undefined}>
           <Mail size={16} aria-hidden="true" /><span>Workspace</span>
+        </a>
+        <a class="nav-link" class:is-current={isKnowledgeBasePage} href="/knowledge-base" aria-current={isKnowledgeBasePage ? "page" : undefined}>
+          <BookOpen size={16} aria-hidden="true" /><span>Knowledge Base</span>
+        </a>
+        <a class="nav-link" class:is-current={isCatalogPage} href="/catalog" aria-current={isCatalogPage ? "page" : undefined}>
+          <Tags size={16} aria-hidden="true" /><span>Catalog</span>
+        </a>
+        <a class="nav-link" class:is-current={isTemplatesPage} href="/templates" aria-current={isTemplatesPage ? "page" : undefined}>
+          <FileText size={16} aria-hidden="true" /><span>Templates</span>
+        </a>
+        <a class="nav-link" class:is-current={isEmailPage} href="/email" aria-current={isEmailPage ? "page" : undefined}>
+          <Mail size={16} aria-hidden="true" /><span>Email composer</span>
         </a>
         {#if currentUser.role === "admin"}
           <a class="nav-link" class:is-current={isAdminPage} href="/admin/users" aria-current={isAdminPage ? "page" : undefined}>
@@ -439,6 +461,14 @@
           {/if}
         </section>
       </main>
+    {:else if isKnowledgeBasePage}
+      <KnowledgeBase role={currentUser.role} />
+    {:else if isCatalogPage}
+      <Catalog role={currentUser.role} />
+    {:else if isTemplatesPage}
+      <Templates role={currentUser.role} />
+    {:else if isEmailPage}
+      <EmailComposer />
     {:else}
       <main id="workspace" class="main-content">
         <div class="page-heading">
