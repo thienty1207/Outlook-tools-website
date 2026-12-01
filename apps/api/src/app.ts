@@ -11,6 +11,7 @@ import type { Identity } from "./auth";
 import { AdminAccountError, type AdminAccountService } from "./admin-accounts";
 import { createAuthMiddleware } from "./auth-middleware";
 import { createEmailComposerRouter, createEmailFavoritesRouter } from "./email";
+import { createQuickCfmRouter } from "./quick-cfm";
 import { createKnowledgeBaseAdminRouter, createKnowledgeBasePublicRouter } from "./knowledge-base";
 import type { KnowledgeBaseService } from "@brt/db";
 import { createCatalogAdminRouter, createCatalogPublicRouter } from "./catalog";
@@ -37,6 +38,7 @@ export interface AppDependencies {
   catalog?: CatalogServiceApi;
   templates?: TemplateServiceApi;
   emailFavorites?: EmailFavoritesService;
+  onQuickCfmInternalError?: (error: unknown) => void;
   staticRoot?: string;
 }
 
@@ -201,6 +203,13 @@ export function createApp(dependencies: AppDependencies) {
     knowledgeBase: dependencies.knowledgeBase,
     catalog: dependencies.catalog,
     templates: dependencies.templates,
+  }));
+  app.route("/api/cfm", createQuickCfmRouter({
+    knowledgeBase: dependencies.knowledgeBase,
+    catalog: dependencies.catalog,
+    templates: dependencies.templates,
+    getActorId: (context) => context.get("authPrincipal").userId,
+    onInternalError: dependencies.onQuickCfmInternalError,
   }));
 
   app.get("/api/admin/users", requireAdmin, async (context) => {

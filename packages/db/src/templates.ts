@@ -176,6 +176,7 @@ async function assertActiveProperty(db: AppDatabase, propertyId: string): Promis
 export interface TemplateServiceApi {
   listAdminTemplates(query: TemplateAdminListQuery): Promise<{ items: TemplateRevision[]; page: number; limit: number; total: number }>;
   getApprovedTemplate(input: TemplateScope): Promise<TemplateRevision | null>;
+  recordCfmGeneration(templateId: string, revision: number, actorId: string): Promise<void>;
   createTemplateDraft(input: TemplateTemplateCreate, actorId: string): Promise<TemplateRevision>;
   updateTemplateDraft(id: string, input: TemplateTemplatePatch, actorId: string): Promise<TemplateRevision>;
   approveTemplateDraft(id: string, actorId: string, reason: string): Promise<TemplateRevision>;
@@ -211,6 +212,28 @@ export function createTemplateService(db: AppDatabase): TemplateServiceApi {
         templateScopeWhere(input), eq(templates.status, "APPROVED"),
       )).limit(1);
       return row ? serializeTemplate(row) : null;
+    },
+
+    async recordCfmGeneration(templateId, revision, actorId) {
+      await db.transaction(async (tx) => {
+        const [template] = await tx.select({ id: templates.id }).from(templates).where(and(
+          eq(templates.id, templateId),
+          eq(templates.kind, "CFM"),
+          eq(templates.revision, revision),
+          eq(templates.status, "APPROVED"),
+        )).limit(1);
+        if (!template) throw new TemplatesError("CONFLICT");
+        await tx.insert(auditEvents).values({
+          actorId,
+          action: "CFM_GENERATED",
+          entityType: "CFM",
+          entityId: templateId,
+          revision,
+          outcome: "SUCCESS",
+          source: "SYSTEM",
+          changedFields: [],
+        });
+      });
     },
 
     async createTemplateDraft(input, actorId) {
