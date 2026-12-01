@@ -42,3 +42,11 @@ export {
   type BookingDictionaryCandidate,
   type BookingServiceTokensResult,
 } from "./booking-parser.ts";
+export {
+  buildQuickCfmValues,
+  resolveQuickCfmCode,
+  type QuickCfmCanonicalData,
+  type QuickCfmCodeCandidate,
+  type QuickCfmCodeResolution,
+  type QuickCfmResolvedService,
+} from "./quick-cfm.ts";
