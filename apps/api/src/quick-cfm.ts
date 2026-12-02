@@ -79,6 +79,12 @@ async function parseRequest(context: Context): Promise<{ data: QuickCfmGenerateR
   } catch {
     return { response: failure(context, 400, "INVALID_INPUT", "Request body must be valid JSON") };
   }
+  const booking = typeof value === "object" && value !== null && "booking" in value
+    ? (value as { booking?: unknown }).booking
+    : undefined;
+  if (typeof booking === "object" && booking !== null && !Object.hasOwn(booking, "roomRateVnd")) {
+    return { response: blocked(context, [issue("MISSING_REQUIRED_FIELD", "booking.roomRateVnd", "Enter the room rate confirmed by staff.")]) };
+  }
   const parsed = quickCfmGenerateRequestSchema.safeParse(value);
   return parsed.success
     ? { data: parsed.data }
@@ -136,6 +142,13 @@ export function createQuickCfmRouter(dependencies: {
           stayTo: request.booking.checkOut,
         })
         : { items: [] };
+      const catalogServicesAtDate = needsServices
+        ? await dependencies.catalog.listServices({
+          propertyId: request.propertyId,
+          locale: request.locale,
+          asOf: request.asOf,
+        })
+        : { items: [] };
       const canonicalServices: Array<{
         code: string;
         label: string;
@@ -169,6 +182,11 @@ export function createQuickCfmRouter(dependencies: {
           issues.push(issue("SERVICE_RATE_UNAVAILABLE", "services", "No approved service rate covers the full stay."));
           continue;
         }
+        const dateService = catalogServicesAtDate.items.find((candidate) => candidate.id === service.id);
+        if (dateService?.rateState !== "effective" || !dateService.rate || dateService.rate.id !== service.rate.id) {
+          issues.push(issue("SERVICE_RATE_DATE_MISMATCH", "services", "The selected date and entire stay must use the same approved service rate."));
+          continue;
+        }
         if (service.rate.effectiveTo === request.booking.checkOut) {
           warnings.push({ code: "RATE_ENDS_AT_CHECKOUT", field: "services", message: "This approved rate ends on the checkout date." });
         }
@@ -193,7 +211,12 @@ export function createQuickCfmRouter(dependencies: {
       if (request.context.serviceCode) {
         const resolution = resolveQuickCfmCode(request.context.serviceCode, catalogServices.items, "serviceCode");
         if (resolution.state === "issue") issues.push({ ...resolution.issue, field: "context.serviceCode" });
-        else contextServiceCode = resolution.code;
+        else {
+          contextServiceCode = resolution.code;
+          if (!canonicalServices.some((service) => service.code === contextServiceCode)) {
+            issues.push(issue("SERVICE_CONTEXT_MISMATCH", "context.serviceCode", "Select a policy service that is included in this booking."));
+          }
+        }
       } else if (canonicalServices.length === 1) {
         contextServiceCode = canonicalServices[0]!.code;
       }
@@ -302,7 +325,7 @@ export function createQuickCfmRouter(dependencies: {
         subject: rendered.subject,
         html: rendered.html,
         text: rendered.text,
-        missingFields: rendered.missingFields,
+        missingFields: [...new Set([...rendered.missingFields, ...rendered.requiredMissingFields])],
         warnings,
         revisions: {
           template: { id: template!.id, revision: template!.revision },

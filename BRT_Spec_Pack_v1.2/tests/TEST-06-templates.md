@@ -1,7 +1,7 @@
 # TEST-06 — Template Engine, bốn mẫu CFM, payment và chữ ký
 
 **Linked spec:** [SPEC-06](../specs/SPEC-06-templates.md)
-**Status:** Automated T06-01–T06-06 PASS; T06-07 BLOCKED pending sanitized-preview review and Reservation approval.
+**Status:** Automated T06-01–T06-06 PASS; T06-07 source selection/layout PASS, runtime preview comparison BLOCKED until the selected content is explicitly configured.
 **Dependencies:** 02, 03, 04, 05
 **Test fixtures:** Synthetic business fixtures and test accounts are allowed only in isolated test environments. Database integration tests use real PostgreSQL; fixture rows are automatically cleaned. Never use real customer, personal, payment, or other sensitive data as test input. Test records must not enter production migrations/seeds, production UI, or release artifacts. Synthetic fixtures verify technical behavior; they do not certify owner approval of production business content.
 
@@ -22,7 +22,7 @@
 | T06-04 | INT | Dùng synthetic template fixture với field bắt buộc thiếu hoặc giá trị synthetic do staff nhập trong test | Khi thiếu required field, missingFields và ready=false; placeholder optional còn thiếu được báo rõ nhưng không chặn ready; không tự tạo giá/tổng/mã. Khi được nhập, chèn đúng giá trị đó sau validate/format; không tính hay suy diễn. |
 | T06-05 | INT/SEC | User/editor/admin đọc và ghi payment profiles hoặc query draft profile | PASS — chỉ admin được phép; user/editor bị 403 và DB/audit không đổi khi bị từ chối; render chọn profile đã duyệt đúng property; mọi mutation yêu cầu reason; audit không lưu payment values. |
 | T06-06 | INT/E2E/SEC | Synthetic test users có signatures riêng; thử truy cập chéo, kể cả admin | PASS — session principal quyết định owner; user/admin không thể đọc hoặc sửa signature account khác; cross-account trả 403; Playwright kiểm tra UI save/load. Fixtures tự cleanup. |
-| T06-07 | MANUAL | Reservation đối chiếu bốn mẫu Word với preview | **BLOCKED** — four source DOCX files are present; one contains a populated guest booking record. No blank source copies are required. Four redacted previews were generated through BRT `renderTemplate` in `/tmp/brt-cfm-safe-preview-2026-12-01/`; booking/payment fields are placeholders, embedded source images and payment blocks are excluded, and the 4/4 HTML privacy scans found zero contact, account, company or bank-identifying patterns. No real guest/payment values enter fixtures, evidence, production UI, or builds. Reservation review and approval of all four previews in an authorized environment is still required. |
+| T06-07 | MANUAL | Compare all four BRT CFM previews with the selected current Word source | SOURCE SELECTION/LAYOUT PASS — `Final Confirmation Templates.docx` was selected by the user and all 8 pages were rendered/inspected (Resort/Villa × VI/EN); previous four files are superseded. RUNTIME COMPARISON BLOCKED — BRT does not import DOCX or seed business templates, and no approved template rows were loaded. The private source remains local and excluded from Git/tests/builds. |
 
 ## Gate và evidence
 - Case automated phải assert kết quả, status, side effects, DB/state khi liên quan; test lỗi không chỉ happy path.

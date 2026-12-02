@@ -95,6 +95,38 @@ describe("SPEC-09 CFM generation route", () => {
     expect(audit).toHaveLength(0);
   });
 
+  test("blocks a policy service context that is not part of the booked services", async () => {
+    const { router, audit } = dependencies();
+    const requestValue = structuredClone(base) as QuickCfmGenerateRequest;
+    requestValue.booking.services = [];
+    requestValue.context.serviceCode = "BREAKFAST";
+    const response = await router.request("/generate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(requestValue) });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ ready: false, issues: [{ code: "SERVICE_CONTEXT_MISMATCH", field: "context.serviceCode" }] });
+    expect(audit).toHaveLength(0);
+  });
+
+  test("blocks when the selected date and full-stay service rates resolve to different revisions", async () => {
+    const { router, audit } = dependencies({
+      catalog: {
+        listServices: async (query: { asOf?: string }) => ({ items: [{
+          id: serviceId, propertyId, code: "BREAKFAST", label: "Synthetic breakfast", aliases: [], rateState: "effective",
+          rate: {
+            id: query.asOf ? "10000000-0000-4000-8000-000000000012" : rateId,
+            revision: query.asOf ? 2 : 3,
+            amountVnd: query.asOf ? "100000" : "120000",
+            unit: "PER_PERSON", includedText: null, policyReference: null,
+            effectiveFrom: query.asOf ? "2031-01-01" : "2031-04-10", effectiveTo: null,
+          },
+        }] }),
+      },
+    });
+    const response = await router.request("/generate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(base) });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ ready: false, issues: [{ code: "SERVICE_RATE_DATE_MISMATCH", field: "services" }] });
+    expect(audit).toHaveLength(0);
+  });
+
   test("blocks overlapping service-rate revisions rather than selecting one", async () => {
     const { router, audit } = dependencies({ catalog: { listServices: async () => ({ items: [{
       id: serviceId, propertyId, code: "BREAKFAST", label: "Synthetic breakfast", aliases: [], rateState: "conflict", rate: null,
@@ -144,6 +176,28 @@ describe("SPEC-09 CFM generation route", () => {
     tampered.booking.bankAccount = "123";
     const response = await router.request("/generate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(tampered) });
     expect(response.status).toBe(422);
+  });
+
+  test("reports an approved template required field even when the template does not display it", async () => {
+    const { router } = dependencies({ templates: { getApprovedTemplate: async () => ({
+      id: templateId, propertyId, kind: "CFM", locale: "en", variant: "RESORT", revision: 4, status: "APPROVED",
+      subjectTemplate: "CFM for {{guestName}}",
+      bodyTemplate: "<p>{{roomLabel}} {{roomRateVnd}} {{services}} {{signature}}</p>",
+      requiredFields: ["guestName", "roomLabel", "roomRateVnd", "services", "signature", "invoiceInfo"],
+      approvedBy: "synthetic-admin", approvedAt: "2031-01-01T00:00:00.000Z",
+    }) } });
+    const response = await router.request("/generate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(base) });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ready: false, missingFields: ["invoiceInfo"] });
+  });
+
+  test("identifies a missing staff-entered room rate as a blocking field", async () => {
+    const { router } = dependencies();
+    const requestValue = JSON.parse(JSON.stringify(base)) as { booking: Record<string, unknown>; [key: string]: unknown };
+    delete requestValue.booking.roomRateVnd;
+    const response = await router.request("/generate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(requestValue) });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ ready: false, issues: [{ code: "MISSING_REQUIRED_FIELD", field: "booking.roomRateVnd" }] });
   });
 
   test("rejects malformed and oversized bodies with bounded generic errors", async () => {

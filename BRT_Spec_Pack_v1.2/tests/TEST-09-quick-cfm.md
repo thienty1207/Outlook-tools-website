@@ -40,8 +40,23 @@
 
 Full-regression evidence: `bun run test` chạy trên disposable loopback PostgreSQL 16 với role migration/app tách biệt, synthetic fixtures tự cleanup và Playwright browser tests cô lập. Unit **104 passed / 485 assertions**; database **15 passed / 147 assertions**; integration **54 passed / 453 assertions**; built-server routing **1 passed / 11 assertions**; Playwright **19 passed**, gồm kiểm tra form tại desktop và viewport hẹp 390 px. Xem [SPEC-09 execution evidence](../../docs/execution/SPEC-09-2026-12-01.md) cho môi trường, command, cleanup và security review.
 
-Deferred acceptance gates: T09-01 line parsing waits for SPEC-08 owner-approved grammar. T06-07 real CFM content/template approval remains with Reservation. SPEC-13 production grants, ingress, backup/restore and live operations are not claimed as PASS.
+Deferred acceptance gates: SPEC-08 owns the remaining line grammar, including separators, a complete booking-line example and extra-bed/service syntax. The user selected `Final Confirmation Templates.docx` as the new source, replacing four prior forms; SPEC-06 runtime preview comparison remains blocked until approved template rows are explicitly configured. SPEC-13 production grants, ingress, backup/restore and live operations are not claimed as PASS.
 
+### Reviewer regression closeout — 2026-12-02
+
+The independent review's eight Important findings were translated into RED tests and fixed. Two of three Minor findings were also closed: test failures no longer echo full generated responses, and E2E fixture cleanup always attempts to re-enable triggers. One Minor UX note remains deferred: the manual-total input is shown for templates that may not allow that field; generation remains governed by the approved template's allowlisted placeholders.
+
+| Regression | Verification | Result |
+|---|---|---|
+| Stale in-flight response after booking edits | Playwright | PASS |
+| Service context must match a booked service; as-of and full-stay rates must resolve to the same revision | API, PostgreSQL integration, Playwright | PASS |
+| Duplicate selected-service revision rows | Playwright | PASS |
+| Approved policy on page 2 of 101 mixed Knowledge Base topics | Playwright | PASS |
+| Required-but-undisplayed template fields and missing manual room rate | API, PostgreSQL integration | PASS |
+| Plain text separates table cells and paragraphs | Unit | PASS |
+| Fractional room/guest/child counts remain visible and block generation | Playwright | PASS |
+
+Final `bun run test` from a pristine disposable PostgreSQL 16 database: unit 109/109 (497 assertions), database/migrations 15/15 (147 assertions), integration 55/55 (457 assertions), built-server smoke 1/1 (11 assertions), Playwright 24/24 including SPEC-09 9/9. `bun run typecheck`, `bun run lint`, `bun run build`, `bun audit`, and `git diff --check` passed. After cleanup, the 12 queried business/auth/audit tables contained zero rows, and `brt_test` was the only remaining `brt_*` database.
 ## Gate và evidence
 - Case automated phải assert kết quả, status, side effects, DB/state khi liên quan; test lỗi không chỉ happy path.
 - Khi implement, ghi theo từng ID: PASS / FAIL / BLOCKED / NOT RUN, command, môi trường, evidence và nguyên nhân. Không suy diễn PASS từ code review.

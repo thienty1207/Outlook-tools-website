@@ -9,3 +9,4 @@ coverage/
 *.log
 playwright-report/
 test-results/
+BRT_Spec_Pack_v1.2/wordBWPtemplates/*.docx

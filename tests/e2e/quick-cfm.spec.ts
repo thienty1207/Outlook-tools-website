@@ -57,10 +57,10 @@ test.beforeAll(async () => {
 
 async function cleanupBusinessFixtures() {
   if (!fixtureWriter) return;
-  await fixtureWriter`ALTER TABLE templates DISABLE TRIGGER USER`;
-  await fixtureWriter`ALTER TABLE content_revisions DISABLE TRIGGER USER`;
-  await fixtureWriter`ALTER TABLE service_rate_revisions DISABLE TRIGGER USER`;
   try {
+    await fixtureWriter`ALTER TABLE templates DISABLE TRIGGER USER`;
+    await fixtureWriter`ALTER TABLE content_revisions DISABLE TRIGGER USER`;
+    await fixtureWriter`ALTER TABLE service_rate_revisions DISABLE TRIGGER USER`;
     await fixtureWriter`DELETE FROM audit_events WHERE entity_id = ${templateId}`;
     await fixtureWriter`DELETE FROM templates WHERE property_id IN (${propertyId}::uuid, ${emptyPropertyId}::uuid)`;
     await fixtureWriter`DELETE FROM content_revisions WHERE property_id = ${propertyId}::uuid`;
@@ -78,9 +78,11 @@ async function cleanupBusinessFixtures() {
       throw new Error("Synthetic SPEC-09 browser business fixtures were not cleaned.");
     }
   } finally {
-    await fixtureWriter`ALTER TABLE templates ENABLE TRIGGER USER`;
-    await fixtureWriter`ALTER TABLE content_revisions ENABLE TRIGGER USER`;
-    await fixtureWriter`ALTER TABLE service_rate_revisions ENABLE TRIGGER USER`;
+    await Promise.all([
+      fixtureWriter`ALTER TABLE templates ENABLE TRIGGER USER`,
+      fixtureWriter`ALTER TABLE content_revisions ENABLE TRIGGER USER`,
+      fixtureWriter`ALTER TABLE service_rate_revisions ENABLE TRIGGER USER`,
+    ]);
   }
 }
 
@@ -207,4 +209,157 @@ test("T09-06: review form remains usable at a narrow viewport", async ({ page })
     documentWidth: document.documentElement.scrollWidth,
   }));
   expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewportWidth);
+});
+
+test("T09-06: an older in-flight generation cannot restore a preview after booking edits", async ({ page }) => {
+  let signalRequest!: () => void;
+  let releaseResponse!: () => void;
+  const requestStarted = new Promise<void>((resolve) => { signalRequest = resolve; });
+  const responseGate = new Promise<void>((resolve) => { releaseResponse = resolve; });
+  const responseReceived = page.waitForResponse((response) => response.url().endsWith("/api/cfm/generate"));
+  await page.route("**/api/cfm/generate", async (route) => {
+    signalRequest();
+    await responseGate;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        subject: "Old synthetic guest",
+        html: "<p>Old synthetic guest</p>",
+        text: "Old synthetic guest",
+        missingFields: [],
+        warnings: [],
+        revisions: { template: { id: crypto.randomUUID(), revision: 1 }, paymentProfile: null, services: [], policies: [] },
+        ready: true,
+        issues: [],
+      }),
+    });
+  });
+
+  await logIn(page);
+  await page.getByLabel("Property").selectOption(propertyId);
+  await page.getByLabel("Language").selectOption("en");
+  await page.getByLabel("CFM variant").selectOption("RESORT");
+  await page.getByLabel("Applicable date").fill("2031-04-01");
+  await page.getByLabel("Guest name").fill("Original synthetic guest");
+  await page.getByLabel("Check-in").fill("2031-04-10");
+  await page.getByLabel("Check-out").fill("2031-04-12");
+  await page.getByLabel("Room", { exact: true }).selectOption("DLX");
+  await page.getByLabel("Room rate (VND, entered by staff)").fill("1500000");
+  await page.getByRole("checkbox", { name: /Synthetic general policy/ }).check();
+  await page.getByRole("button", { name: "Generate preview" }).click();
+  await requestStarted;
+  await page.getByLabel("Guest name").fill("Updated synthetic guest");
+  releaseResponse();
+  await responseReceived;
+
+  await expect(page.getByTestId("cfm-preview")).toContainText("No preview yet");
+  await expect(page.getByLabel("Preview subject")).toHaveCount(0);
+  await expect(page.getByText("Old synthetic guest", { exact: true })).toHaveCount(0);
+});
+
+test("T09-02: duplicate selected services keep separate revision rows without breaking preview", async ({ page }) => {
+  await logIn(page);
+  await page.getByLabel("Property").selectOption(propertyId);
+  await page.getByLabel("Language").selectOption("en");
+  await page.getByLabel("CFM variant").selectOption("RESORT");
+  await page.getByLabel("Applicable date").fill("2031-04-01");
+  await page.getByLabel("Guest name").fill("Synthetic duplicate guest");
+  await page.getByLabel("Check-in").fill("2031-04-10");
+  await page.getByLabel("Check-out").fill("2031-04-12");
+  await page.getByLabel("Room", { exact: true }).selectOption("DLX");
+  await page.getByLabel("Room rate (VND, entered by staff)").fill("1500000");
+  await page.getByLabel("Service", { exact: true }).selectOption("BREAKFAST");
+  await page.getByRole("button", { name: "Add service" }).click();
+  await page.getByLabel("Service", { exact: true }).selectOption("BREAKFAST");
+  await page.getByRole("button", { name: "Add service" }).click();
+  await page.getByRole("checkbox", { name: /Synthetic general policy/ }).check();
+  await page.getByRole("button", { name: "Generate preview" }).click();
+
+  await expect(page.getByTestId("cfm-revisions").getByText("Service BREAKFAST · Revision 1", { exact: true })).toHaveCount(2);
+});
+
+test("T09-01: a policy after the first 100 mixed knowledge topics remains selectable", async ({ page }) => {
+  const firstPage = Array.from({ length: 100 }, (_, index) => ({
+    topicId: `10000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+    topicKey: `INFO_${index + 1}`,
+    revisionId: `20000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+    revision: 1,
+    label: `Synthetic information ${index + 1}`,
+    contentType: "INFO",
+    body: "Synthetic information fixture.",
+    conditions: {},
+  }));
+  await page.route("**/api/kb/topics?*", async (route) => {
+    const pageNumber = new URL(route.request().url()).searchParams.get("page");
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        items: pageNumber === "1" ? firstPage : [{
+          topicId: "30000000-0000-4000-8000-000000000001",
+          topicKey: "LATE_POLICY",
+          revisionId: "30000000-0000-4000-8000-000000000002",
+          revision: 1,
+          label: "Synthetic policy after page one",
+          contentType: "POLICY",
+          body: "Synthetic policy fixture.",
+          conditions: {},
+        }],
+        page: Number(pageNumber ?? 1),
+        limit: 100,
+        total: 101,
+      }),
+    });
+  });
+
+  await logIn(page);
+  await page.getByLabel("Property").selectOption(propertyId);
+  await page.getByLabel("Language").selectOption("en");
+  await page.getByLabel("CFM variant").selectOption("RESORT");
+  await page.getByLabel("Applicable date").fill("2031-04-01");
+  await expect(page.getByRole("checkbox", { name: /Synthetic policy after page one/ })).toBeVisible();
+});
+
+test("T09-02: services with different rates on the selected date and stay cannot be added", async ({ page }) => {
+  await page.route("**/api/catalog/services?*", async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const rate = params.has("asOf")
+      ? { id: "40000000-0000-4000-8000-000000000001", revision: 1, amountVnd: "100000", unit: "PER_PERSON", effectiveFrom: "2031-01-01", effectiveTo: "2031-04-10" }
+      : { id: "40000000-0000-4000-8000-000000000002", revision: 2, amountVnd: "120000", unit: "PER_PERSON", effectiveFrom: "2031-04-10", effectiveTo: null };
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ items: [{ id: serviceId, propertyId, code: "BREAKFAST", label: "Synthetic breakfast", aliases: [], rateState: "effective", rate }] }),
+    });
+  });
+
+  await logIn(page);
+  await page.getByLabel("Property").selectOption(propertyId);
+  await page.getByLabel("Language").selectOption("en");
+  await page.getByLabel("CFM variant").selectOption("RESORT");
+  await page.getByLabel("Applicable date").fill("2031-04-01");
+  await page.getByLabel("Check-in").fill("2031-04-10");
+  await page.getByLabel("Check-out").fill("2031-04-12");
+  const mismatched = page.getByRole("option", { name: /rate differs between selected date and stay/i });
+  await expect(mismatched).toHaveCount(1);
+  await expect(mismatched).toBeDisabled();
+});
+
+test("T09-06: fractional booking counts stay visible and block generation", async ({ page }) => {
+  await logIn(page);
+  await page.getByLabel("Property").selectOption(propertyId);
+  await page.getByLabel("Language").selectOption("en");
+  await page.getByLabel("CFM variant").selectOption("RESORT");
+  await page.getByLabel("Applicable date").fill("2031-04-01");
+  await page.getByLabel("Guest name").fill("Synthetic fractional-count guest");
+  await page.getByLabel("Check-in").fill("2031-04-10");
+  await page.getByLabel("Check-out").fill("2031-04-12");
+  await page.getByLabel("Room", { exact: true }).selectOption("DLX");
+  await page.getByLabel("Room rate (VND, entered by staff)").fill("1500000");
+  await page.getByRole("checkbox", { name: /Synthetic general policy/ }).check();
+  await page.getByLabel("Room count").fill("1.5");
+
+  await expect(page.getByText("Room count must be a whole number between 1 and 1,000.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Generate preview" })).toBeDisabled();
 });

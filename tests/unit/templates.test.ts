@@ -124,3 +124,15 @@ test("T06-01: unit rate and explicit quantity are rendered as supplied, never mu
   expect(rendered.text).toContain("80000 VND / PER_STAY · quantity 2");
   expect(rendered.text).not.toContain("160000");
 });
+
+test("CFM text preview separates table cells and preserves paragraph breaks", () => {
+  const rendered = renderTemplate({
+    subjectTemplate: "Confirmation",
+    bodyTemplate: "<table><tbody><tr><td>Amount</td><td>100 VND</td></tr></tbody></table><p>Terms</p><p>Signature</p>",
+    requiredFields: [],
+    values: {},
+  });
+
+  expect(rendered.text).toContain("Amount | 100 VND");
+  expect(rendered.text).toContain("Terms\nSignature");
+});

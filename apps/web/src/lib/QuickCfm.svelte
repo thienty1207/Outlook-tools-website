@@ -12,7 +12,7 @@
     code: string;
     label: string;
     aliases: string[];
-    rateState: "effective" | "missing" | "conflict";
+    rateState: "effective" | "missing" | "conflict" | "date-mismatch";
     rate: { id: string; revision: number; amountVnd: string; unit: "PER_NIGHT" | "PER_PERSON" | "PER_STAY"; effectiveTo: string | null } | null;
   };
   type Policy = { topicKey: string; revisionId: string; revision: number; label: string; conditions: unknown };
@@ -55,6 +55,7 @@
   let servicesLoaded = $state(false);
   let scopeRequestId = 0;
   let servicesRequestId = 0;
+  let generationRequestId = 0;
 
   let guestName = $state("");
   let checkIn = $state("");
@@ -84,10 +85,14 @@
 
   const validStay = $derived(Boolean(checkIn && checkOut && checkOut > checkIn));
   const validRate = $derived(/^[1-9][0-9]{0,12}$/.test(roomRateVnd) && BigInt(roomRateVnd || "0") <= 1_000_000_000_000n);
+  const validRoomCount = $derived(optionalIntegerIsValid(roomCount, 1, 1_000));
+  const validPax = $derived(optionalIntegerIsValid(pax, 1, 1_000));
+  const validChildAge = $derived(optionalIntegerIsValid(childAge, 0, 120));
+  const validServiceQuantity = $derived(optionalIntegerIsValid(serviceQuantity, 1, 1_000));
   const scopeSelected = $derived(Boolean(propertyId && locale && variant && asOf));
   const configured = $derived(Boolean(scopeSelected && templateConfigured && roomsLoaded && rooms.length > 0));
   const canGenerate = $derived(Boolean(
-    configured && selectedPolicyKeys.length > 0 && validStay && validRate && guestName.trim() && roomCode && servicesLoaded
+    configured && selectedPolicyKeys.length > 0 && validStay && validRate && validRoomCount && validPax && validChildAge && guestName.trim() && roomCode && servicesLoaded
     && !scopeLoading && !servicesLoading && !generateBusy,
   ));
   const selectedServicesForContext = $derived(selectedServices.map(({ code }) => code));
@@ -97,12 +102,26 @@
   });
 
   function invalidatePreview() {
+    generationRequestId += 1;
     preview = null;
     previewSubject = "";
     previewBody = "";
     previewEdited = false;
     generateError = "";
     generateIssues = [];
+  }
+
+  function optionalIntegerIsValid(value: string, minimum: number, maximum: number): boolean {
+    if (!value.trim()) return true;
+    if (!/^\d+$/.test(value)) return false;
+    const parsed = Number(value);
+    return Number.isSafeInteger(parsed) && parsed >= minimum && parsed <= maximum;
+  }
+
+  function serviceRateLabel(service: Service): string {
+    if (service.rateState === "date-mismatch") return " · rate differs between selected date and stay";
+    if (service.rate) return ` · ${service.rate.amountVnd} VND / ${service.rate.unit}`;
+    return service.rateState === "conflict" ? " · rate conflict" : " · no approved rate";
   }
 
   async function loadProperties() {
@@ -124,6 +143,9 @@
     invalidatePreview();
     if (change === "property" || change === "locale") {
       roomCode = "";
+      selectedServices = [];
+      serviceCodeContext = "";
+    } else if (change === "asOf") {
       selectedServices = [];
       serviceCodeContext = "";
     }
@@ -162,12 +184,29 @@
       const [templateResult, roomResult, policyResult] = await Promise.all([
         templateResponse.json() as Promise<{ configured: boolean }>,
         roomResponse.json() as Promise<{ items: Room[] }>,
-        policyResponse.json() as Promise<{ items: Array<Policy & { contentType?: string }> }>,
+        policyResponse.json() as Promise<{ items: Array<Policy & { contentType?: string }>; page: number; limit: number; total: number }>,
       ]);
       if (requestId !== scopeRequestId) return;
+      const allPolicyItems = [...policyResult.items];
+      const policyPageCount = Math.ceil(policyResult.total / policyResult.limit);
+      if (!Number.isSafeInteger(policyPageCount) || policyPageCount > 1_000) throw new Error("policy-list-too-large");
+      for (let page = 2; page <= policyPageCount; page += 1) {
+        const pageParams = new URLSearchParams({
+          propertyId: selectedProperty,
+          locale: selectedLocale,
+          asOf: selectedAsOf,
+          page: String(page),
+          limit: "100",
+        });
+        const nextResponse = await fetch(`/api/kb/topics?${pageParams}`, { credentials: "same-origin", headers: { accept: "application/json" } });
+        if (!nextResponse.ok) throw new Error("scope-unavailable");
+        const nextPage = await nextResponse.json() as { items: Array<Policy & { contentType?: string }>; page: number; limit: number; total: number };
+        if (requestId !== scopeRequestId) return;
+        allPolicyItems.push(...nextPage.items);
+      }
       templateConfigured = templateResult.configured;
       rooms = roomResult.items;
-      policies = policyResult.items.filter((policy) => policy.contentType === "POLICY");
+      policies = allPolicyItems.filter((policy) => policy.contentType === "POLICY");
       roomsLoaded = true;
     } catch {
       if (requestId === scopeRequestId) {
@@ -184,7 +223,7 @@
   }
 
   async function loadServices() {
-    if (!propertyId || !locale || !validStay) {
+    if (!propertyId || !locale || !asOf || !validStay) {
       services = [];
       servicesLoaded = false;
       return;
@@ -193,18 +232,31 @@
     servicesLoading = true;
     servicesLoaded = false;
     scopeError = "";
-    const params = new URLSearchParams({ propertyId, locale, stayFrom: checkIn, stayTo: checkOut });
+    const stayParams = new URLSearchParams({ propertyId, locale, stayFrom: checkIn, stayTo: checkOut });
+    const dateParams = new URLSearchParams({ propertyId, locale, asOf });
     try {
-      const response = await fetch(`/api/catalog/services?${params}`, { credentials: "same-origin", headers: { accept: "application/json" } });
-      if (!response.ok) throw new Error("service-list-unavailable");
-      const result = await response.json() as { items: Service[] };
+      const [stayResponse, dateResponse] = await Promise.all([
+        fetch(`/api/catalog/services?${stayParams}`, { credentials: "same-origin", headers: { accept: "application/json" } }),
+        fetch(`/api/catalog/services?${dateParams}`, { credentials: "same-origin", headers: { accept: "application/json" } }),
+      ]);
+      if (!stayResponse.ok || !dateResponse.ok) throw new Error("service-list-unavailable");
+      const [stayResult, dateResult] = await Promise.all([
+        stayResponse.json() as Promise<{ items: Service[] }>,
+        dateResponse.json() as Promise<{ items: Service[] }>,
+      ]);
       if (requestId !== servicesRequestId) return;
-      services = result.items;
+      const ratesAtDate = new Map(dateResult.items.map((service) => [service.id, service]));
+      services = stayResult.items.map((service) => {
+        if (service.rateState !== "effective" || !service.rate) return service;
+        const serviceAtDate = ratesAtDate.get(service.id);
+        if (serviceAtDate?.rateState === "effective" && serviceAtDate.rate?.id === service.rate.id) return service;
+        return { ...service, rateState: "date-mismatch" as const, rate: null };
+      });
       servicesLoaded = true;
     } catch {
       if (requestId === servicesRequestId) {
         services = [];
-        scopeError = "Approved service rates could not be loaded for this stay. Retry before generating.";
+        scopeError = "Approved service rates could not be verified for the selected date and full stay. Retry before generating.";
         servicesLoaded = false;
       }
     } finally {
@@ -219,7 +271,7 @@
     serviceCodeContext = "";
     services = [];
     servicesLoaded = false;
-    if (validStay && propertyId && locale) void loadServices();
+    if (validStay && propertyId && locale && asOf) void loadServices();
   }
 
   function togglePolicy(topicKey: string) {
@@ -230,9 +282,8 @@
   }
 
   function addService() {
-    if (!serviceToAdd) return;
+    if (!serviceToAdd || !validServiceQuantity) return;
     const quantity = serviceQuantity.trim() ? Number(serviceQuantity) : undefined;
-    if (quantity !== undefined && (!Number.isInteger(quantity) || quantity < 1 || quantity > 1_000)) return;
     selectedServices = [...selectedServices, {
       key: crypto.randomUUID(),
       code: serviceToAdd,
@@ -293,6 +344,7 @@
     generateError = "";
     generateIssues = [];
     invalidatePreview();
+    const requestId = generationRequestId;
     try {
       const response = await fetch("/api/cfm/generate", {
         method: "POST",
@@ -300,7 +352,9 @@
         headers: { "content-type": "application/json", accept: "application/json" },
         body: JSON.stringify(generationBody()),
       });
+      if (requestId !== generationRequestId) return;
       const result = await response.json() as Preview & { error?: { message?: string } };
+      if (requestId !== generationRequestId) return;
       if (response.ok || response.status === 422 && Array.isArray(result.issues)) {
         preview = result;
         previewSubject = result.subject;
@@ -312,7 +366,9 @@
           : "Check the booking fields and approved sources, then try again.";
       }
     } catch {
-      generateError = "CFM preview could not be generated. Check the connection and try again.";
+      if (requestId === generationRequestId) {
+        generateError = "CFM preview could not be generated. Check the connection and try again.";
+      }
     } finally {
       generateBusy = false;
     }
@@ -378,9 +434,9 @@
         <div class="field-group"><label for="cfm-check-in">Check-in</label><input id="cfm-check-in" type="date" value={checkIn} onchange={(event) => { checkIn = event.currentTarget.value; datesChanged(); }} /></div>
         <div class="field-group"><label for="cfm-check-out">Check-out</label><input id="cfm-check-out" type="date" value={checkOut} onchange={(event) => { checkOut = event.currentTarget.value; datesChanged(); }} /></div>
         <div class="field-group"><label for="cfm-room">Room</label><select id="cfm-room" value={roomCode} onchange={(event) => { roomCode = event.currentTarget.value; fieldChanged(); }} disabled={!roomsLoaded || rooms.length === 0}><option value="">Select room</option>{#each rooms as room (room.id)}<option value={room.code}>{room.code} · {room.label}</option>{/each}</select></div>
-        <div class="field-group"><label for="cfm-room-count">Room count</label><input id="cfm-room-count" type="number" min="1" max="1000" value={roomCount} oninput={(event) => { roomCount = event.currentTarget.value; fieldChanged(); }} /></div>
+        <div class="field-group"><label for="cfm-room-count">Room count</label><input id="cfm-room-count" type="number" min="1" max="1000" value={roomCount} aria-invalid={Boolean(roomCount.trim()) && !validRoomCount} oninput={(event) => { roomCount = event.currentTarget.value; fieldChanged(); }} />{#if roomCount.trim() && !validRoomCount}<span class="field-error" role="alert">Room count must be a whole number between 1 and 1,000.</span>{/if}</div>
         <div class="field-group"><label for="cfm-room-rate">Room rate (VND, entered by staff)</label><input id="cfm-room-rate" value={roomRateVnd} inputmode="numeric" autocomplete="off" oninput={(event) => { roomRateVnd = event.currentTarget.value; fieldChanged(); }} /><span class="field-hint">Enter the confirmed rate as a whole VND amount. BRT will not calculate a room or stay total.</span></div>
-        <div class="field-group"><label for="cfm-pax">Guest count</label><input id="cfm-pax" type="number" min="1" max="1000" value={pax} oninput={(event) => { pax = event.currentTarget.value; fieldChanged(); }} /></div>
+        <div class="field-group"><label for="cfm-pax">Guest count</label><input id="cfm-pax" type="number" min="1" max="1000" value={pax} aria-invalid={Boolean(pax.trim()) && !validPax} oninput={(event) => { pax = event.currentTarget.value; fieldChanged(); }} />{#if pax.trim() && !validPax}<span class="field-error" role="alert">Guest count must be a whole number between 1 and 1,000.</span>{/if}</div>
       </div>
 
       <div class="cfm-section-heading"><h3>Services</h3><p>Approved service rates show their unit. Quantity is kept as entered; no total is calculated.</p></div>
@@ -392,9 +448,9 @@
         <div class="inline-state empty-message" role="status">No active services are configured for this property.</div>
       {:else}
         <div class="cfm-service-add">
-          <div class="field-group"><label for="cfm-service">Service</label><select id="cfm-service" value={serviceToAdd} onchange={(event) => { serviceToAdd = event.currentTarget.value; }} disabled={!servicesLoaded}><option value="">Select service</option>{#each services as service (service.id)}<option value={service.code} disabled={service.rateState !== "effective" || !service.rate}>{service.code} · {service.label}{service.rate ? ` · ${service.rate.amountVnd} VND / ${service.rate.unit}` : service.rateState === "conflict" ? " · rate conflict" : " · no approved rate"}</option>{/each}</select></div>
-          <div class="field-group"><label for="cfm-service-quantity">Service quantity</label><input id="cfm-service-quantity" type="number" min="1" max="1000" value={serviceQuantity} oninput={(event) => serviceQuantity = event.currentTarget.value} /></div>
-          <button class="button button-secondary" type="button" onclick={addService} disabled={!serviceToAdd}><Plus size={15} aria-hidden="true" />Add service</button>
+          <div class="field-group"><label for="cfm-service">Service</label><select id="cfm-service" value={serviceToAdd} onchange={(event) => { serviceToAdd = event.currentTarget.value; }} disabled={!servicesLoaded}><option value="">Select service</option>{#each services as service (service.id)}<option value={service.code} disabled={service.rateState !== "effective" || !service.rate}>{service.code} · {service.label}{serviceRateLabel(service)}</option>{/each}</select></div>
+          <div class="field-group"><label for="cfm-service-quantity">Service quantity</label><input id="cfm-service-quantity" type="number" min="1" max="1000" value={serviceQuantity} aria-invalid={Boolean(serviceQuantity.trim()) && !validServiceQuantity} oninput={(event) => serviceQuantity = event.currentTarget.value} />{#if serviceQuantity.trim() && !validServiceQuantity}<span class="field-error" role="alert">Service quantity must be a whole number between 1 and 1,000.</span>{/if}</div>
+          <button class="button button-secondary" type="button" onclick={addService} disabled={!serviceToAdd || !validServiceQuantity}><Plus size={15} aria-hidden="true" />Add service</button>
         </div>
       {/if}
       {#if selectedServices.length > 0}
@@ -421,7 +477,7 @@
       {/if}
       {#if selectedPolicyKeys.length > 0}
         <div class="cfm-form-grid cfm-context-grid">
-          <div class="field-group"><label for="cfm-child-age">Child age for policy checks</label><input id="cfm-child-age" type="number" min="0" max="120" value={childAge} oninput={(event) => { childAge = event.currentTarget.value; fieldChanged(); }} /></div>
+          <div class="field-group"><label for="cfm-child-age">Child age for policy checks</label><input id="cfm-child-age" type="number" min="0" max="120" value={childAge} aria-invalid={Boolean(childAge.trim()) && !validChildAge} oninput={(event) => { childAge = event.currentTarget.value; fieldChanged(); }} />{#if childAge.trim() && !validChildAge}<span class="field-error" role="alert">Child age must be a whole number between 0 and 120.</span>{/if}</div>
           <div class="field-group"><label for="cfm-booking-channel">Booking channel</label><input id="cfm-booking-channel" value={bookingChannel} autocomplete="off" oninput={(event) => { bookingChannel = event.currentTarget.value; fieldChanged(); }} /></div>
           <div class="field-group"><label for="cfm-payment-method">Payment method</label><input id="cfm-payment-method" value={paymentMethod} autocomplete="off" oninput={(event) => { paymentMethod = event.currentTarget.value; fieldChanged(); }} /></div>
         </div>
@@ -455,7 +511,7 @@
           <div class="field-group"><label for="cfm-preview-body">Preview body</label><textarea id="cfm-preview-body" rows="16" value={previewBody} oninput={(event) => { previewBody = event.currentTarget.value; editPreview(); }}></textarea></div>
           {#if previewEdited}<p class="form-warning" role="status">Preview edited manually. Booking details still match the generated revision.</p>{/if}
           {#if preview.warnings.length > 0}<div class="cfm-preview-notes"><h3>Warnings</h3>{#each preview.warnings as warning, index (`${warning.code}-${index}`)}<p>{warning.message}</p>{/each}</div>{/if}
-          <div class="cfm-revisions" data-testid="cfm-revisions"><h3>Source revisions</h3>{#if preview.revisions.template}<p>Template · Revision {preview.revisions.template.revision}</p>{/if}{#if preview.revisions.paymentProfile}<p>Payment profile · Revision {preview.revisions.paymentProfile.revision}</p>{/if}{#each preview.revisions.services as item (`${item.code}-${item.id}`)}<p>Service {item.code} · Revision {item.revision}</p>{/each}{#each preview.revisions.policies as item (item.topicKey)}<p>Policy {item.topicKey} · Revision {item.revision}</p>{/each}</div>
+          <div class="cfm-revisions" data-testid="cfm-revisions"><h3>Source revisions</h3>{#if preview.revisions.template}<p>Template · Revision {preview.revisions.template.revision}</p>{/if}{#if preview.revisions.paymentProfile}<p>Payment profile · Revision {preview.revisions.paymentProfile.revision}</p>{/if}{#each preview.revisions.services as item, index (`${item.code}-${item.id}-${index}`)}<p>Service {item.code} · Revision {item.revision}</p>{/each}{#each preview.revisions.policies as item (item.topicKey)}<p>Policy {item.topicKey} · Revision {item.revision}</p>{/each}</div>
           <button class="button button-secondary cfm-copy-button" type="button" disabled title="Copy becomes available in SPEC-10">Copy unavailable until SPEC-10</button>
         </div>
       {:else}

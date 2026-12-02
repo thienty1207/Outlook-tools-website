@@ -1,6 +1,6 @@
 # SPEC-06 — Template Engine, bốn mẫu CFM, payment và chữ ký
 
-**Project:** BRT v1.2 · **Status:** Implemented; automated scope accepted; T06-07 owner preview approval remains BLOCKED
+**Project:** BRT v1.2 · **Status:** Implemented; automated scope accepted; current source selected; runtime preview comparison remains BLOCKED
 **Dependencies:** 02, 03, 04, 05
 **Scope:** S09, S10, S11, S12
 **Test contract:** [TEST-06](../tests/TEST-06-templates.md)
@@ -30,5 +30,5 @@ Bốn variant đúng locale/property, markup đủ bảng, không cross-bank, th
 
 ### Execution status (2026-12-01)
 - TEST-06 T06-01–T06-06 đã chạy trên unit tests, PostgreSQL 16 cô lập, API integration và Playwright; xem [execution evidence](../../docs/execution/SPEC-06-2026-12-01.md).
-- T06-07 còn **BLOCKED**: bốn file Word nguồn trong thư mục chưa được Git theo dõi `BRT_Spec_Pack_v1.2/wordBWPtemplates/` của original checkout đã được render kiểm tra; một file Villa tiếng Anh có booking record đã điền sẵn. Không cần xin thêm bản trắng: preview dùng placeholder cho mọi trường booking/thanh toán. Bốn BRT previews đã được tạo tạm ngoài repo qua renderer của domain package; ảnh và khối thanh toán nguồn đã bị loại, privacy scan trên HTML đạt 4/4. Không đưa dữ liệu khách/thanh toán thật vào fixture, evidence, production UI hay build. Còn cần Reservation đối chiếu và duyệt bốn preview trên môi trường được phép; synthetic fixtures chỉ chứng minh kỹ thuật.
-- SPEC-09 đã kiểm tra kỹ thuật CFM rendering và metadata-only generation audit bằng isolated PostgreSQL; xem [SPEC-09 evidence](../../docs/execution/SPEC-09-2026-12-01.md). T06-07 Reservation approval của source templates/nội dung thật vẫn BLOCKED. Import/export thuộc SPEC-11 và production operations thuộc SPEC-13; SPEC-06 không đánh dấu các gate đó PASS.
+- T06-07 (02/12/2026): anh đã chọn `BRT_Spec_Pack_v1.2/wordBWPtemplates/Final Confirmation Templates.docx` làm nguồn chuẩn mới, thay cho bốn file Word riêng trước đó. Toàn bộ 8 trang đã render và kiểm tra bố cục; có đủ Resort/Villa × VI/EN. Việc chọn nguồn và mapping đã được xác nhận. File chứa thông tin business/payment cố định nên giữ local, không commit, không đưa vào fixtures, migrations, production UI hoặc release. BRT chưa import Word và database mới vẫn rỗng; so sánh preview sinh từ các template rows đã cấu hình với file nguồn còn BLOCKED.
+- SPEC-09 đã kiểm tra kỹ thuật CFM rendering và metadata-only generation audit bằng isolated PostgreSQL; xem [SPEC-09 evidence](../../docs/execution/SPEC-09-2026-12-01.md). T06-07 runtime preview comparison còn BLOCKED tới khi template rows được cấu hình qua quy trình được duyệt. Import/export thuộc SPEC-11; production operations thuộc SPEC-13.

@@ -22,17 +22,26 @@
 |---|---|---|---|
 | T08-01 | UNIT | Synthetic booking input trong test fixture | Parser bảo toàn đúng các trường; giá chỉ lấy khi staff nhập; không tra đơn giá dịch vụ hoặc tạo tổng. |
 | T08-02 | UNIT | Synthetic booking có các trường tùy chọn/Unicode | Parser giữ nguyên Unicode và số lượng được nhập rõ; không suy diễn giá dịch vụ hay khoản tiền tổng. |
-| T08-03 | UNIT | Synthetic booking có ngày không hợp lệ | Báo INVALID_DATE, không tự sửa. |
-| T08-04 | UNIT | Synthetic booking thiếu năm hoặc có range ngày không hợp lệ | Báo lỗi tương ứng; không suy đoán hoặc rollover. |
+| T08-03 | UNIT | Synthetic date tokens include the owner-provided English examples (`02nd Feb 2027`, `01st Mar 2026`, `08th Dec 2026`) and Vietnamese example (`20/02/2026`) | Parse valid full-year calendar dates; reject impossible dates and invalid ordinal suffixes. |
+| T08-04 | UNIT | Synthetic booking thiếu năm hoặc có range ngày không hợp lệ | Báo lỗi tương ứng; không suy đoán hoặc rollover; date-range delimiters still require owner-approved line grammar. |
 | T08-05 | UNIT | Synthetic staff-entered price strings gồm `k`/`tr`/`triệu`, decimal separator và VND digits | Chỉ chuẩn hóa representation theo grammar đã duyệt, không tính giá/tổng; format mơ hồ bị reject. |
 | T08-06 | UNIT | Synthetic booking có code lạ, lặp hoặc mơ hồ | Báo issue tương ứng; không silent drop/merge. |
 | T08-07 | UNIT | Synthetic booking có Unicode/ký tự đặc biệt hoặc chạm giới hạn parser | Giữ dữ liệu hợp lệ an toàn; chặn nội dung vượt giới hạn. |
 | T08-08 | INT | Synthetic booking tham chiếu room code chỉ thuộc property khác trong test DB | UNKNOWN_ROOM; không cross-property; fixture rows tự cleanup. |
 | T08-09 | UNIT | Synthetic booking thiếu room/service quantity rõ ràng | Trường quantity tương ứng là `null`; parser không mặc định 1 hoặc suy ra số lượng. |
 | T08-10 | UNIT | Synthetic booking có check-in/check-out ở hai năm lịch liên tiếp | Parse ISO/Gregorian đúng; nights bằng chênh lệch calendar-date thực tế, không rollover đoán hoặc phụ thuộc timezone. |
-| T08-11 | UNIT | Synthetic staff-entered price values qua các dạng suffix, separators và VND digits | Áp dụng grammar/quy tắc decimal đã duyệt, chuẩn hóa đúng integer VND, format mơ hồ bị reject. |
+| T08-11 | UNIT | Synthetic staff-entered rate using the owner-provided `VND/room/night` notation plus unapproved suffix/unit forms | Parse a synthetic amount under the approved grammar; never multiply by room count or nights; reject unapproved ambiguous forms. |
 
 ## Bằng chứng thành phần hiện tại — 01/12/2026
+
+### Quy ước mới nhận từ anh Văn — 02/12/2026
+
+Các thông tin này chỉ cập nhật test design; parser chưa được triển khai nên không được tính là test đã chạy:
+
+- T08-03/T08-04 cần bao phủ các ví dụ ngày tiếng Anh `02nd Feb 2027`, `01st Mar 2026`, `08th Dec 2026` và ngày tiếng Việt `20/02/2026`; tiếp tục reject ngày sai lịch, thiếu năm và thứ tự mơ hồ.
+- T08-01/T08-02 cần dùng đúng thứ tự booking đã cung cấp: booking code, tên khách, người lớn/trẻ em dưới 12 tuổi, check-in, check-out, số đêm, loại phòng/số lượng, rate/phụ thu, tổng.
+- T08-11 cần ghi nhận notation `VND/room/night` từ ví dụ anh Văn cung cấp; con số trong ảnh không được xem là giá catalog được duyệt hoặc dùng làm fixture. Test chạy bằng amount tổng hợp trong môi trường cô lập, không nhân với số phòng/đêm. Chưa được suy ra cú pháp tiền khác.
+- Chưa có dòng booking hoàn chỉnh hoặc dấu phân cách; các case parse line, extra bed và surcharge vẫn BLOCKED, không tự dựng câu mẫu để đánh dấu PASS.
 
 Các kết quả sau chỉ xác nhận helper/contracts, không nghiệm thu toàn bộ test case hay SPEC-08:
 

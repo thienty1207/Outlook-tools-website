@@ -1424,6 +1424,12 @@ h1 {
   line-height: 1.4;
 }
 
+.field-error {
+  color: var(--color-danger, #b42318);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
 .create-account-button {
   width: fit-content;
   align-self: end;

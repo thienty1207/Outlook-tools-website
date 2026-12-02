@@ -1,6 +1,6 @@
 # SPEC-09 — Quick CFM Generator và review form
 
-**Project:** BRT v1.2 · **Status:** In progress — structured-input generator is implemented and automated tests pass; one-line parser integration remains deferred to SPEC-08 owner approval.
+**Project:** BRT v1.2 · **Status:** Structured-input implementation and automated TEST-09 scope PASS; full reservation-to-CFM release flow remains gated by SPEC-08 parser grammar and SPEC-06 runtime preview comparison.
 **Dependencies:** 03, 05, 06, 08  
 **Scope:** C08, C09, C10, C11, C12, C13, C14 (C15 ở SPEC-10)  
 **Test contract:** [TEST-09](../tests/TEST-09-quick-cfm.md)
@@ -20,7 +20,7 @@ Luồng dự kiến: chọn Resort/Villa và EN/VI -> nhập dòng booking -> pa
 - Nếu template yêu cầu optional field thì UI đánh dấu bắt buộc trước copy; không để placeholder trống bị hiểu là đã xác nhận. Không export DOCX/PDF v1.
 - Nếu chưa có property/catalog/template/policy active được duyệt cho property và locale đang chọn, UI hiển thị empty/unconfigured state, không tạo option, rate, template hoặc preview thay thế; chặn generate và copy. API generation trả blocking issue với `ready=false`, kể cả khi được gọi trực tiếp.
 ### Nghiệm thu
-Automated structured-input scope hiện đã tạo CFM theo 4 locale/variant combinations, không lấy giá phòng từ hệ thống và không tính bất kỳ khoản tiền nào; các lỗi thiếu nguồn, rate conflict, policy context và payload tampering đều block. Tên khách/preview chỉ ở memory và mất sau reload. SPEC-09 chưa nghiệm thu đầy đủ: T09-01 parser integration chờ SPEC-08 owner-approved grammar; T06-07 owner approval của nội dung/mẫu thật vẫn là external content gate. Synthetic tests chỉ xác minh kỹ thuật.
+Structured Quick CFM scope C08–C14 and automated TEST-09 pass: canonical data resolution, transient preview, no price arithmetic, strict client payload rejection, policy/rate blockers and metadata-only audit. Overall release integration remains PARTIAL: one-line parsing belongs to SPEC-08 and remains deferred until separators/full-line syntax are approved; comparison with the selected Word source belongs to SPEC-06 and awaits explicit template rows. Production remains unseeded.
 
 ### Definition of done
 - Implement code + migration/contracts/UI liên quan đúng phạm vi; cập nhật README dev nếu có thay đổi thao tác.

@@ -66,6 +66,18 @@ function renderSource(source: string, values: Partial<Record<TemplateField, stri
   });
 }
 
+function plainTextFromHtml(html: string): string {
+  const separated = html
+    .replace(/<br\s*\/?\s*>/gi, "\n")
+    .replace(/<\/(?:td|th)\s*>/gi, " | ")
+    .replace(/<\/(?:tr|p|li|table|ul|ol)\s*>/gi, "\n");
+  return sanitizeHtml(separated, textPolicy)
+    .split(/\r?\n/)
+    .map((line) => line.replace(/[ \t]*\|[ \t]*$/, "").trim())
+    .filter(Boolean)
+    .join("\n");
+}
+
 export function renderTemplate(input: TemplateRenderInput): TemplateRenderResult {
   const subjectParsed = templateSubjectSchema.safeParse(input.subjectTemplate);
   const bodyParsed = templateBodySchema.safeParse(input.bodyTemplate);
@@ -84,7 +96,7 @@ export function renderTemplate(input: TemplateRenderInput): TemplateRenderResult
   const requiredMissingFields = [...new Set(input.requiredFields)].filter((field) => !input.values[field]?.trim());
   const subject = sanitizeHtml(subjectSource, textPolicy).trim();
   const html = sanitizeHtml(bodySource, htmlPolicy);
-  const text = sanitizeHtml(bodySource, textPolicy).replace(/\s+/g, " ").trim();
+  const text = plainTextFromHtml(html);
   return {
     subject,
     html,

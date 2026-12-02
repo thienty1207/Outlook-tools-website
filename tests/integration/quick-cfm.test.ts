@@ -122,19 +122,22 @@ const integration = describe.skipIf(!hasIsolatedDatabase)("SPEC-09 CFM on isolat
       VALUES (${propertyId}::uuid, ${roomId}::uuid, 'ROOM_TYPE', 'en', 'deluxe')
     `;
 
-    serviceIds = { effective: crypto.randomUUID(), split: crypto.randomUUID(), expired: crypto.randomUUID() };
+    serviceIds = { effective: crypto.randomUUID(), split: crypto.randomUUID(), expired: crypto.randomUUID(), dateMismatch: crypto.randomUUID() };
     await fixtureWriter`
       INSERT INTO service_codes (id, property_id, code, label_vi, label_en) VALUES
         (${serviceIds.effective}::uuid, ${propertyId}::uuid, 'BREAKFAST', 'Bữa sáng tổng hợp', 'Synthetic breakfast'),
         (${serviceIds.split}::uuid, ${propertyId}::uuid, 'SEASONAL', 'Dịch vụ theo mùa tổng hợp', 'Synthetic seasonal service'),
-        (${serviceIds.expired}::uuid, ${propertyId}::uuid, 'OLD-SERVICE', 'Dịch vụ cũ tổng hợp', 'Synthetic expired service')
+        (${serviceIds.expired}::uuid, ${propertyId}::uuid, 'OLD-SERVICE', 'Dịch vụ cũ tổng hợp', 'Synthetic expired service'),
+        (${serviceIds.dateMismatch}::uuid, ${propertyId}::uuid, 'DATE-SPLIT', 'Dịch vụ theo ngày tổng hợp', 'Synthetic date-split service')
     `;
     await fixtureWriter`
       INSERT INTO service_rate_revisions (service_code_id, amount_vnd, unit, effective_from, effective_to, status, revision, approved_by, approved_at) VALUES
         (${serviceIds.effective}::uuid, 120000, 'PER_PERSON', '2031-01-01', NULL, 'APPROVED', 3, ${userId}, now()),
         (${serviceIds.split}::uuid, 100000, 'PER_NIGHT', '2031-01-01', '2031-04-11', 'APPROVED', 1, ${userId}, now()),
         (${serviceIds.split}::uuid, 110000, 'PER_NIGHT', '2031-04-11', NULL, 'APPROVED', 2, ${userId}, now()),
-        (${serviceIds.expired}::uuid, 50000, 'PER_STAY', '2030-01-01', '2031-01-01', 'APPROVED', 1, ${userId}, now())
+        (${serviceIds.expired}::uuid, 50000, 'PER_STAY', '2030-01-01', '2031-01-01', 'APPROVED', 1, ${userId}, now()),
+        (${serviceIds.dateMismatch}::uuid, 100000, 'PER_PERSON', '2031-01-01', '2031-04-10', 'APPROVED', 1, ${userId}, now()),
+        (${serviceIds.dateMismatch}::uuid, 120000, 'PER_PERSON', '2031-04-10', NULL, 'APPROVED', 2, ${userId}, now())
     `;
 
     await fixtureWriter`
@@ -263,7 +266,7 @@ const integration = describe.skipIf(!hasIsolatedDatabase)("SPEC-09 CFM on isolat
     for (const locale of ["en", "vi"] as const) {
       for (const variant of ["RESORT", "VILLA"] as const) {
         const response = await request(baseRequest({ locale, variant } ), { cookie });
-        expect(response.status, `${await response.clone().text()}\n${routeErrors.map((error) => String(error)).join("\n")}`).toBe(200);
+        expect(response.status, "CFM generation request should return HTTP 200").toBe(200);
         const result = await response.json() as {
           ready: boolean;
           subject: string;
@@ -321,6 +324,13 @@ const integration = describe.skipIf(!hasIsolatedDatabase)("SPEC-09 CFM on isolat
     expect(await notApplicable.json()).toMatchObject({ ready: false, issues: [{ code: "POLICY_NOT_APPLICABLE" }] });
   });
 
+  test("T09-03: selected date and full stay must resolve to the same approved service rate", async () => {
+    const value = baseRequest({ booking: { ...(baseRequest().booking as object), services: [{ code: "DATE-SPLIT" }] } });
+    const response = await request(value, { cookie });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ ready: false, issues: [{ code: "SERVICE_RATE_DATE_MISMATCH", field: "services" }] });
+  });
+
   test("T09-02: unapproved payload fields are rejected and required template fields yield a not-ready preview", async () => {
     const tampered = JSON.parse(JSON.stringify(baseRequest())) as {
       booking: { [key: string]: unknown; services: Array<Record<string, unknown>> };
@@ -337,6 +347,12 @@ const integration = describe.skipIf(!hasIsolatedDatabase)("SPEC-09 CFM on isolat
     const missingResult = await missing.json() as { ready: boolean; missingFields: string[] };
     expect(missingResult.ready).toBe(false);
     expect(missingResult.missingFields).toContain("invoiceInfo");
+
+    const missingRoomRate = structuredClone(baseRequest()) as { booking: Record<string, unknown> } & Record<string, unknown>;
+    delete missingRoomRate.booking.roomRateVnd;
+    const noRate = await request(missingRoomRate, { cookie });
+    expect(noRate.status).toBe(422);
+    expect(await noRate.json()).toMatchObject({ ready: false, issues: [{ code: "MISSING_REQUIRED_FIELD", field: "booking.roomRateVnd" }] });
   });
 
   test("T09-07: successful generation audit contains only template provenance and no booking content", async () => {

@@ -54,6 +54,6 @@ Môi trường: Bun 1.4.5, PostgreSQL 16 disposable Docker container chỉ bind 
 
 ### Gates còn lại
 
-- SPEC-06 T06-07: **BLOCKED** pending Reservation approval of the four sanitized BRT previews. Four files were found; one has a populated guest booking record. Blank source copies are not required; preview booking values are placeholders, and real guest/payment values stay out of test artifacts.
+- SPEC-06 T06-07: **BLOCKED** pending runtime comparison and Reservation approval for the current user-selected `Final Confirmation Templates.docx` (four Resort/Villa × VI/EN forms). The earlier sanitized preview pack is historical and does not pass the current source comparison. The source remains local/private; no production template rows are seeded or imported.
 - Actual Outlook copy/send (SPEC-10), CFM audit/rendering (SPEC-09), import/export (SPEC-11), production ingress/operations (SPEC-13): **DEFERRED** tại spec sở hữu; không được tính là TEST-07 PASS.
 - Không có production business content hoặc production deployment để nghiệm thu trong TEST-07. Synthetic fixtures chỉ xác minh hành vi kỹ thuật.
