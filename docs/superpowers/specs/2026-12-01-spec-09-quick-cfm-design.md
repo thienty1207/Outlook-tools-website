@@ -4,6 +4,8 @@
 
 Let Reservation staff generate and review a transient CFM preview from explicitly selected property, language and Resort/Villa variant, a structured booking they have reviewed, current approved catalog and policy revisions, and an approved SPEC-06 template. This work starts while SPEC-08's real booking-line format and rate syntax are pending, so the first UI uses blank structured fields and does not claim to parse a booking line. Parser integration remains an explicit gate for the follow-up after Reservation answers.
 
+**Owner input update — 2026-12-02:** The booking order includes a booking code and separate adult/child-under-12 counts. Do not assume booking code equals CFM `confirmationNo`, or combine the two guest counts into current `pax`, until the owner confirms those mappings. The full line delimiters and extra-bed/service syntax also remain pending.
+
 ## Goals
 
 - Add an authenticated `POST /api/cfm/generate` contract with strict server-side validation independent of SPEC-08 output.
@@ -38,7 +40,7 @@ Let Reservation staff generate and review a transient CFM preview from explicitl
 
 ## Design decisions
 
-- Add a strict SPEC-09 request with explicit `propertyId`, `locale`, `variant`, `asOf`, structured `booking`, and bounded `context`. `context` contains selected policy topic keys and only the optional values used by the existing policy-condition vocabulary (child age, booking channel, payment method, and service code); property and room values are derived from server records, while guest count comes from `booking.pax`.
+- Add a strict SPEC-09 request with explicit `propertyId`, `locale`, `variant`, `asOf`, structured `booking`, and bounded `context`. `context` contains selected policy topic keys and only the optional values used by the existing policy-condition vocabulary (child age, booking channel, payment method, and service code); property and room values are derived from server records. The current structured contract has optional `booking.pax`; parser integration must preserve the owner's separate adult/child counts until their mapping is confirmed.
 - Return `{subject, html, text, missingFields, warnings, revisions, ready, issues}`. Missing template fields may return a partial in-memory preview with `ready:false`; invalid dates, unknown/ambiguous room or service codes, unresolved/overlapping rates, invalid policy conditions, or missing policy context return a blocking response with `ready:false` and no ready preview.
 - Keep `/api/cfm/generate` authenticated by the existing `/api/cfm/*` middleware and check Origin through the existing app middleware.
 - Add one audit row only after a CFM generation is `ready:true`. Store only actor, action, template revision reference, and timestamp; leave `changedFields` empty. If the audit write fails, return no preview. Do not audit blocked attempts or store guest, booking, service labels/rates, policy/payment values, or rendered text.
@@ -49,5 +51,6 @@ Let Reservation staff generate and review a transient CFM preview from explicitl
 
 - Automated technical behavior is tested with synthetic records in a disposable loopback PostgreSQL database and isolated Playwright runs, with automatic teardown.
 - T09-01's one-line parsing portion remains deferred to SPEC-08. The structured review-to-generation behavior can be exercised now but cannot close the parser integration gate.
+- SPEC-09 must resolve booking-code/`confirmationNo` and adult/child-under-12/`pax` mappings after owner confirmation; do not auto-map fields.
 - T06-07 Reservation approval of the source CFM previews and approval/entry of real hotel content remain external content gates; synthetic tests do not close them.
 - T02-06's CFM audit subcase is executed here against the metadata-only audit row. SPEC-13 production grants, ingress, backup/restore, and live operations remain deferred.

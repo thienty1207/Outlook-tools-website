@@ -244,7 +244,7 @@ const integration = describe.skipIf(!hasIsolatedDatabase)("SPEC-09 CFM on isolat
       checkIn: "2031-04-10",
       checkOut: "2031-04-12",
       roomCode: "DLX",
-      roomRateVnd: "1500000",
+      roomRateVnd: "7654321",
       services: [{ code: "BREAKFAST", quantity: 2 }],
       invoiceInfo: "Synthetic invoice info",
     },
@@ -276,7 +276,7 @@ const integration = describe.skipIf(!hasIsolatedDatabase)("SPEC-09 CFM on isolat
         expect(result.ready).toBe(true);
         expect(result.subject).toContain(`${variant} ${locale.toUpperCase()}`);
         expect(result.html).toContain(locale === "en" ? "Synthetic Deluxe Room" : "Phòng tổng hợp");
-        expect(result.html).toContain("1500000");
+        expect(result.html).toContain("7654321");
         expect(result.html).toContain("120000 VND / PER_PERSON · quantity 2");
         expect(result.html).not.toContain("240000");
         expect(result.revisions).toMatchObject({ template: { id: templateIds[`${locale}-${variant}`], revision: 2 }, services: [{ code: "BREAKFAST", id: expect.any(String), revision: 3 }] });

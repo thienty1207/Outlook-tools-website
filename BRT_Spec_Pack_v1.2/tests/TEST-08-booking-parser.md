@@ -20,7 +20,7 @@
 ## Test cases
 | ID | Level | Input / thao tác | Expected result |
 |---|---|---|---|
-| T08-01 | UNIT | Synthetic booking input trong test fixture | Parser bảo toàn đúng các trường; giá chỉ lấy khi staff nhập; không tra đơn giá dịch vụ hoặc tạo tổng. |
+| T08-01 | UNIT | Synthetic booking input trong test fixture có booking code, tên khách, số người lớn, số trẻ dưới 12 tuổi, stay, room, rates/services và total | Parser giữ riêng booking code, adult count và child count; chỉ gộp/mapping khi owner xác nhận; giá chỉ lấy khi staff nhập, không tra đơn giá dịch vụ hoặc tự tạo total. |
 | T08-02 | UNIT | Synthetic booking có các trường tùy chọn/Unicode | Parser giữ nguyên Unicode và số lượng được nhập rõ; không suy diễn giá dịch vụ hay khoản tiền tổng. |
 | T08-03 | UNIT | Synthetic date tokens include the owner-provided English examples (`02nd Feb 2027`, `01st Mar 2026`, `08th Dec 2026`) and Vietnamese example (`20/02/2026`) | Parse valid full-year calendar dates; reject impossible dates and invalid ordinal suffixes. |
 | T08-04 | UNIT | Synthetic booking thiếu năm hoặc có range ngày không hợp lệ | Báo lỗi tương ứng; không suy đoán hoặc rollover; date-range delimiters still require owner-approved line grammar. |
@@ -40,6 +40,7 @@ Các thông tin này chỉ cập nhật test design; parser chưa được tri�
 
 - T08-03/T08-04 cần bao phủ các ví dụ ngày tiếng Anh `02nd Feb 2027`, `01st Mar 2026`, `08th Dec 2026` và ngày tiếng Việt `20/02/2026`; tiếp tục reject ngày sai lịch, thiếu năm và thứ tự mơ hồ.
 - T08-01/T08-02 cần dùng đúng thứ tự booking đã cung cấp: booking code, tên khách, người lớn/trẻ em dưới 12 tuổi, check-in, check-out, số đêm, loại phòng/số lượng, rate/phụ thu, tổng.
+- Booking code chưa được xác nhận là `Confirmation No.`; số người lớn và trẻ dưới 12 tuổi chưa được xác nhận là `pax` hay trường template nào. Parser phải giữ riêng các giá trị này; T09 integration mapping tiếp tục deferred tới SPEC-09.
 - T08-11 cần ghi nhận notation `VND/room/night` từ ví dụ anh Văn cung cấp; con số trong ảnh không được xem là giá catalog được duyệt hoặc dùng làm fixture. Test chạy bằng amount tổng hợp trong môi trường cô lập, không nhân với số phòng/đêm. Chưa được suy ra cú pháp tiền khác.
 - Chưa có dòng booking hoàn chỉnh hoặc dấu phân cách; các case parse line, extra bed và surcharge vẫn BLOCKED, không tự dựng câu mẫu để đánh dấu PASS.
 

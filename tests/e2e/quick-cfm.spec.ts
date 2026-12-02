@@ -128,14 +128,14 @@ test("T09-01/T09-02/T09-06: structured CFM input, canonical preview, manual edit
   await page.getByLabel("Check-in").fill("2031-04-10");
   await page.getByLabel("Check-out").fill("2031-04-12");
   await page.getByLabel("Room", { exact: true }).selectOption("DLX");
-  await page.getByLabel("Room rate (VND, entered by staff)").fill("1500000");
+  await page.getByLabel("Room rate (VND, entered by staff)").fill("7654321");
   await page.getByLabel("Service", { exact: true }).selectOption("BREAKFAST");
   await page.getByLabel("Service quantity").fill("2");
   await page.getByRole("button", { name: "Add service" }).click();
   await page.getByRole("checkbox", { name: /Synthetic general policy/ }).check();
   await page.getByRole("button", { name: "Generate preview" }).click();
   await expect(page.getByLabel("Preview subject")).toHaveValue("Synthetic CFM · Synthetic Browser Guest");
-  await expect(page.getByLabel("Preview body")).toHaveValue(/Synthetic Browser Guest.*1500000.*2/);
+  await expect(page.getByLabel("Preview body")).toHaveValue(/Synthetic Browser Guest.*7654321.*2/);
   await expect(page.getByLabel("Preview body")).toHaveValue(/120000 VND \/ PER_PERSON · quantity 2/);
   await expect(page.getByLabel("Preview body")).not.toHaveValue(/240000/);
   await expect(page.getByTestId("cfm-revisions")).toContainText("Revision 1");
@@ -245,7 +245,7 @@ test("T09-06: an older in-flight generation cannot restore a preview after booki
   await page.getByLabel("Check-in").fill("2031-04-10");
   await page.getByLabel("Check-out").fill("2031-04-12");
   await page.getByLabel("Room", { exact: true }).selectOption("DLX");
-  await page.getByLabel("Room rate (VND, entered by staff)").fill("1500000");
+  await page.getByLabel("Room rate (VND, entered by staff)").fill("7654321");
   await page.getByRole("checkbox", { name: /Synthetic general policy/ }).check();
   await page.getByRole("button", { name: "Generate preview" }).click();
   await requestStarted;
@@ -268,7 +268,7 @@ test("T09-02: duplicate selected services keep separate revision rows without br
   await page.getByLabel("Check-in").fill("2031-04-10");
   await page.getByLabel("Check-out").fill("2031-04-12");
   await page.getByLabel("Room", { exact: true }).selectOption("DLX");
-  await page.getByLabel("Room rate (VND, entered by staff)").fill("1500000");
+  await page.getByLabel("Room rate (VND, entered by staff)").fill("7654321");
   await page.getByLabel("Service", { exact: true }).selectOption("BREAKFAST");
   await page.getByRole("button", { name: "Add service" }).click();
   await page.getByLabel("Service", { exact: true }).selectOption("BREAKFAST");
@@ -356,7 +356,7 @@ test("T09-06: fractional booking counts stay visible and block generation", asyn
   await page.getByLabel("Check-in").fill("2031-04-10");
   await page.getByLabel("Check-out").fill("2031-04-12");
   await page.getByLabel("Room", { exact: true }).selectOption("DLX");
-  await page.getByLabel("Room rate (VND, entered by staff)").fill("1500000");
+  await page.getByLabel("Room rate (VND, entered by staff)").fill("7654321");
   await page.getByRole("checkbox", { name: /Synthetic general policy/ }).check();
   await page.getByLabel("Room count").fill("1.5");
 

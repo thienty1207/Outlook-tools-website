@@ -40,7 +40,7 @@
 
 Full-regression evidence: `bun run test` chạy trên disposable loopback PostgreSQL 16 với role migration/app tách biệt, synthetic fixtures tự cleanup và Playwright browser tests cô lập. Unit **104 passed / 485 assertions**; database **15 passed / 147 assertions**; integration **54 passed / 453 assertions**; built-server routing **1 passed / 11 assertions**; Playwright **19 passed**, gồm kiểm tra form tại desktop và viewport hẹp 390 px. Xem [SPEC-09 execution evidence](../../docs/execution/SPEC-09-2026-12-01.md) cho môi trường, command, cleanup và security review.
 
-Deferred acceptance gates: SPEC-08 owns the remaining line grammar, including separators, a complete booking-line example and extra-bed/service syntax. The user selected `Final Confirmation Templates.docx` as the new source, replacing four prior forms; SPEC-06 runtime preview comparison remains blocked until approved template rows are explicitly configured. SPEC-13 production grants, ingress, backup/restore and live operations are not claimed as PASS.
+Deferred acceptance gates: SPEC-08 owns the remaining line grammar, including separators, a complete booking-line example and extra-bed/service syntax. Before parser integration, confirm whether booking code maps to CFM `confirmationNo` and how separate adult/child-under-12 counts map to the current `pax` field; keep them separate until confirmed. The user selected `Final Confirmation Templates.docx` as the new source, replacing four prior forms; SPEC-06 runtime preview comparison remains blocked until approved template rows are explicitly configured. SPEC-13 production grants, ingress, backup/restore and live operations are not claimed as PASS.
 
 ### Reviewer regression closeout — 2026-12-02
 
