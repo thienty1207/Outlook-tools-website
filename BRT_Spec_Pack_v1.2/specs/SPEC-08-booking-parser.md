@@ -17,7 +17,7 @@
 #### Thông tin anh Văn cung cấp (2026-12-02; mới xác nhận một phần)
 - Thứ tự trường: mã booking; tên khách; số người lớn và trẻ em dưới 12 tuổi; ngày check-in; ngày check-out; số đêm; loại phòng kèm số lượng (đôi khi có extra bed/phụ thu); giá phòng hoặc giá phụ thu nếu có; tổng tiền.
 - Ví dụ cách ghi rate anh Văn cung cấp: `1,500,000 VND/room/night`. Đây chỉ xác nhận dạng hiển thị cần nhận biết, không xác nhận đây là giá hiện hành hoặc giá được duyệt; không seed/lưu giá ví dụ này vào catalog hay production. Test parser phải dùng amount tổng hợp trong test environment. Không suy ra hậu tố `k`, `tr`, `triệu`, cách ghi thập phân, hay unit phụ thu khác.
-- Ngày tiếng Anh có dạng như `02nd Feb 2027`, `01st Mar 2026`, `08th Dec 2026`; ngày tiếng Việt có dạng `20/02/2026`. Ví dụ này bổ sung cho đề xuất date format bên dưới, không cho phép đoán ngày thiếu năm.
+- Ngày tiếng Anh có dạng như `02nd Feb 2027`, `01st Mar 2026`, `08th Dec 2026`; ngày tiếng Việt anh Văn đưa ví dụ là `20/03/2026`. Ví dụ này bổ sung cho đề xuất date format bên dưới, không cho phép đoán ngày thiếu năm.
 - Mã booking phải được giữ riêng cho tới khi Văn xác nhận nó có phải `Confirmation No.` trong CFM hay không. Số người lớn và số trẻ dưới 12 tuổi cũng phải giữ thành hai trường riêng; chưa được gộp thành `pax` hoặc suy ra tuổi từ số lượng.
 - Anh Văn chưa gửi một dòng booking hoàn chỉnh hoặc dấu phân cách giữa các trường. Chưa có cú pháp nhập extra bed/phụ thu/dịch vụ. Đây là quy ước trường và cách hiển thị đã nhận được, chưa phải grammar đủ để bật parser; không đánh dấu TEST-08 parser PASS.
 

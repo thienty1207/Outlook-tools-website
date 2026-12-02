@@ -1,7 +1,7 @@
 # TEST-09 — Quick CFM Generator và review form
 
 **Linked spec:** [SPEC-09](../specs/SPEC-09-quick-cfm.md)  
-**Status:** PARTIAL — structured generation tests T09-01 through T09-08 are implemented and passed in isolated automated suites; T09-01 one-line parser integration is deferred until SPEC-08 grammar is approved. SPEC-09 acceptance remains open.
+**Status:** PARTIAL — T09-01 structured-input generation and T09-02–T09-08 passed in isolated automated suites. T09-01P one-line parser integration is deferred until SPEC-08 grammar is approved; overall SPEC-09 acceptance remains open.
 **Dependencies:** 03, 05, 06, 08
 **Test fixtures:** Synthetic business fixtures and test accounts are allowed only in isolated test environments. Database integration tests use real PostgreSQL; fixture rows are automatically cleaned. Never use real customer, personal, payment, or other sensitive data as test input. Test records must not enter production migrations/seeds, production UI, or release artifacts. Synthetic fixtures verify technical behavior; they do not certify owner approval of production business content.
 
@@ -16,7 +16,8 @@
 ## Test cases
 | ID | Level | Input / thao tác | Expected result |
 |---|---|---|---|
-| T09-01 | E2E | Parse synthetic booking fixture, review từng field, chọn synthetic approved-template fixture và generate | Preview chỉ hiển thị đúng fixture values; không tính room total/booking total/tax/VAT/discount/debt; ready chỉ khi field bắt buộc có dữ liệu; fixtures tự cleanup. |
+| T09-01 | E2E | Nhập synthetic booking qua các trường có cấu trúc, review từng field, chọn synthetic approved-template fixture và generate | Preview chỉ hiển thị đúng fixture values; không tính room total/booking total/tax/VAT/discount/debt; ready chỉ khi field bắt buộc có dữ liệu; fixtures tự cleanup. |
+| T09-01P | E2E | Dán một booking line tổng hợp, parse, review và generate | DEFERRED tới khi SPEC-08 có grammar, delimiter và ví dụ line được owner duyệt; chưa có parser endpoint nên chưa chạy hoặc đánh PASS. |
 | T09-02 | INT | Tamper roomLabel, service unit rate, service revision, bank profile trong payload; gửi roomRateVnd staff-supplied hợp lệ | Reject unknown fields hoặc bỏ qua theo schema; server resolve room/service labels, service rate và revision canonical; chỉ validate/chèn roomRateVnd do staff nhập, không lấy giá phòng từ catalog. |
 | T09-03 | INT | Rate hết hạn, stay cắt 2 mức, policy thiếu context | 422 blocking; không output ready, không tự chọn/nhân/cộng rate hoặc tạo total. |
 | T09-04 | E2E | Đổi Resort sang Villa hoặc EN sang VI sau parse | Revalidate và chọn đúng template; preview cũ invalidated. |
@@ -25,26 +26,27 @@
 | T09-07 | SEC | Inspect DB, logs, browser storage sau generate/reload | Không lưu guestName/input/preview. |
 | T09-08 | E2E/INT | Synthetic test account đăng nhập vào môi trường cô lập; chọn một property không có room/service/template/policy được duyệt; gọi generate và API trực tiếp. Fresh-database emptiness is separately checked by T02-01. | UI báo empty/unconfigured, không có default room/service/rate/template/policy; Generate/Copy unavailable. API chặn và `ready=false`, không tạo fallback. Diagnostic output generic; fixture và test account tự cleanup. |
 
-## Kết quả thực thi 01/12/2026
+## Kết quả thực thi — cập nhật 02/12/2026
 
 | ID | Status | Evidence |
 |---|---|---|
-| T09-01 | PASS — structured path; DEFERRED — line parser | Playwright và API integration xác minh nhập booking có cấu trúc, resolve nguồn được duyệt và tạo preview. Grammar một dòng chưa được Reservation duyệt; không tạo parser syntax thay thế và không đánh dấu phần này PASS. |
+| T09-01 | PASS — structured path | Playwright và API integration xác minh nhập booking có cấu trúc, resolve nguồn được duyệt và tạo preview. |
+| T09-01P | DEFERRED — SPEC-08 | Chưa có grammar, delimiter và ví dụ booking line được owner duyệt; parser chưa được triển khai hoặc kiểm thử. |
 | T09-02 | PASS | Unit/API/PostgreSQL integration từ chối trường label/rate/revision client tự gửi; server dùng room/service labels, unit rate và revision hiện hành; room rate staff nhập được giữ nguyên, không nhân theo quantity/nights. |
 | T09-03 | PASS | PostgreSQL/API test block rate hết hạn, stay cắt hai revision, thiếu policy context và policy không áp dụng; response `ready:false`, không audit CFM thành công. |
-| T09-04 | PASS | PostgreSQL/API test resolve đủ EN/VI × RESORT/VILLA; Playwright đổi variant và xác nhận preview cũ bị xóa. |
+| T09-04 | PASS | PostgreSQL/API test resolve đủ EN/VI × RESORT/VILLA; Playwright đổi variant xác nhận preview cũ bị xóa, và chỉ hiện/giữ Manual total khi template được duyệt có khai báo field đó. |
 | T09-05 | PASS | API/PostgreSQL integration block ngày stay sai, room/service không tồn tại và rate không có hiệu lực. API unit tests block alias mơ hồ; direct endpoint validation does not rely on a parser. |
 | T09-06 | PASS | Playwright sửa nội dung preview thấy modified indicator; sửa ngày booking xóa preview để yêu cầu generate lại. |
 | T09-07 | PASS — local scope | PostgreSQL xác minh generation audit chỉ có actor/template/revision/event metadata, `changed_fields` rỗng, không có guest/booking content. Playwright xác minh guest name và preview không vào local/session storage và mất sau reload. Source review confirmed the local API has no request-body logging path; the optional error hook is not wired by the runtime entry point. Production log-retention/configuration review remains with SPEC-13. |
 | T09-08 | PASS — unconfigured property | PostgreSQL/API integration và Playwright dùng property synthetic không có approved room/service/template/policy; không có giá trị mặc định, generation bị chặn. T02-01 xác minh fresh migrated business tables rỗng. |
 
-Full-regression evidence: `bun run test` chạy trên disposable loopback PostgreSQL 16 với role migration/app tách biệt, synthetic fixtures tự cleanup và Playwright browser tests cô lập. Unit **104 passed / 485 assertions**; database **15 passed / 147 assertions**; integration **54 passed / 453 assertions**; built-server routing **1 passed / 11 assertions**; Playwright **19 passed**, gồm kiểm tra form tại desktop và viewport hẹp 390 px. Xem [SPEC-09 execution evidence](../../docs/execution/SPEC-09-2026-12-01.md) cho môi trường, command, cleanup và security review.
+Full-regression evidence (02/12/2026): `bun run test` chạy trên disposable loopback PostgreSQL 16 với migration/app/cleanup roles tách biệt, tất cả database integration gates được bật bắt buộc, synthetic fixtures tự cleanup và Playwright browser tests cô lập. Unit **109 passed / 497 assertions**; database/migrations **15 passed / 147 assertions**; integration **55 passed / 457 assertions**; built-server smoke **1 passed / 11 assertions**; Playwright **24 passed**, trong đó SPEC-09 có 9/9. `bun run typecheck`, `bun run lint`, `bun run build` và `git diff --check` cũng đạt. Xem [SPEC-09 execution evidence](../../docs/execution/SPEC-09-2026-12-01.md) cho lệnh và evidence chi tiết.
 
 Deferred acceptance gates: SPEC-08 owns the remaining line grammar, including separators, a complete booking-line example and extra-bed/service syntax. Before parser integration, confirm whether booking code maps to CFM `confirmationNo` and how separate adult/child-under-12 counts map to the current `pax` field; keep them separate until confirmed. The user selected `Final Confirmation Templates.docx` as the new source, replacing four prior forms; SPEC-06 runtime preview comparison remains blocked until approved template rows are explicitly configured. SPEC-13 production grants, ingress, backup/restore and live operations are not claimed as PASS.
 
 ### Reviewer regression closeout — 2026-12-02
 
-The independent review's eight Important findings were translated into RED tests and fixed. Two of three Minor findings were also closed: test failures no longer echo full generated responses, and E2E fixture cleanup always attempts to re-enable triggers. One Minor UX note remains deferred: the manual-total input is shown for templates that may not allow that field; generation remains governed by the approved template's allowlisted placeholders.
+The independent review's eight Important findings were translated into RED tests and fixed. All three Minor findings are now closed: test failures no longer echo full generated responses, E2E fixture cleanup always attempts to re-enable triggers, and the manual-total input only appears when the approved template references or requires that field. The T09-04 browser test verifies it hides and clears that amount when switching to a template that does not use it.
 
 | Regression | Verification | Result |
 |---|---|---|
@@ -55,8 +57,9 @@ The independent review's eight Important findings were translated into RED tests
 | Required-but-undisplayed template fields and missing manual room rate | API, PostgreSQL integration | PASS |
 | Plain text separates table cells and paragraphs | Unit | PASS |
 | Fractional room/guest/child counts remain visible and block generation | Playwright | PASS |
+| Manual-total input follows the approved template's field contract and clears on scope change | Playwright T09-04 | PASS |
 
-Final `bun run test` from a pristine disposable PostgreSQL 16 database: unit 109/109 (497 assertions), database/migrations 15/15 (147 assertions), integration 55/55 (457 assertions), built-server smoke 1/1 (11 assertions), Playwright 24/24 including SPEC-09 9/9. `bun run typecheck`, `bun run lint`, `bun run build`, `bun audit`, and `git diff --check` passed. After cleanup, the 12 queried business/auth/audit tables contained zero rows, and `brt_test` was the only remaining `brt_*` database.
+Final `bun run test` from a pristine disposable PostgreSQL 16 database: unit 109/109 (497 assertions), database/migrations 15/15 (147 assertions), integration 55/55 (457 assertions), built-server smoke 1/1 (11 assertions), Playwright 24/24 including SPEC-09 9/9. `bun run typecheck`, `bun run lint`, `bun run build`, `bun audit`, and `git diff --check` passed. After suite cleanup, the 12 queried business/auth/audit tables contained zero rows and `brt_test` was the only remaining `brt_*` database; the disposable PostgreSQL container and its anonymous test volume were later removed.
 ## Gate và evidence
 - Case automated phải assert kết quả, status, side effects, DB/state khi liên quan; test lỗi không chỉ happy path.
 - Khi implement, ghi theo từng ID: PASS / FAIL / BLOCKED / NOT RUN, command, môi trường, evidence và nguyên nhân. Không suy diễn PASS từ code review.

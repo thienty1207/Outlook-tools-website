@@ -42,7 +42,7 @@ test.beforeAll(async () => {
           '<p>{{guestName}} · {{roomLabel}} · {{roomRateVnd}} · {{nights}}</p><p>{{services}}</p><p>{{signature}}</p>',
           '["guestName", "roomLabel", "roomRateVnd", "services", "bookingPolicy", "signature"]'::jsonb, ${identities.users[0]!.id}, now()),
         (${crypto.randomUUID()}::uuid, ${propertyId}::uuid, 'CFM', 'en', 'VILLA', 1, 'APPROVED', 'Synthetic Villa CFM · {{guestName}}',
-          '<p>{{guestName}} · {{roomLabel}} · {{roomRateVnd}} · {{nights}}</p><p>{{services}}</p><p>{{signature}}</p>',
+          '<p>{{guestName}} · {{roomLabel}} · {{roomRateVnd}} · {{nights}}</p><p>{{totalAmountManual}}</p><p>{{services}}</p><p>{{signature}}</p>',
           '["guestName", "roomLabel", "roomRateVnd", "services", "bookingPolicy", "signature"]'::jsonb, ${identities.users[0]!.id}, now())
     `;
   } catch (error) {
@@ -170,6 +170,7 @@ test("T09-04: switching the CFM variant clears the current preview", async ({ pa
   await page.getByLabel("Language").selectOption("en");
   await page.getByLabel("CFM variant").selectOption("RESORT");
   await page.getByLabel("Applicable date").fill("2031-04-01");
+  await expect(page.getByLabel("Manual total (VND)")).toHaveCount(0);
   await page.getByLabel("Guest name").fill("Synthetic Variant Guest");
   await page.getByLabel("Check-in").fill("2031-04-10");
   await page.getByLabel("Check-out").fill("2031-04-12");
@@ -182,6 +183,12 @@ test("T09-04: switching the CFM variant clears the current preview", async ({ pa
   await expect(page.getByLabel("Preview subject")).toHaveValue("Synthetic CFM · Synthetic Variant Guest");
   await page.getByLabel("CFM variant").selectOption("VILLA");
   await expect(page.getByText("Generate a new preview after changing any booking detail.", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Manual total (VND)")).toBeVisible();
+  await page.getByLabel("Manual total (VND)").fill("7654321");
+  await page.getByLabel("CFM variant").selectOption("RESORT");
+  await expect(page.getByLabel("Manual total (VND)")).toHaveCount(0);
+  await page.getByLabel("CFM variant").selectOption("VILLA");
+  await expect(page.getByLabel("Manual total (VND)")).toHaveValue("");
 });
 
 test("T09-08: empty approved catalog shows no default selections and disables generation", async ({ page }) => {

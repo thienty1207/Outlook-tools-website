@@ -5,6 +5,7 @@
   type Locale = "vi" | "en";
   type Variant = "RESORT" | "VILLA";
   type Property = { id: string; code: string; name: string };
+  type ApprovedTemplate = { subjectTemplate: string; bodyTemplate: string; requiredFields: string[] };
   type Room = { id: string; propertyId: string; code: string; label: string; active: boolean; aliases: string[] };
   type Service = {
     id: string;
@@ -50,6 +51,7 @@
   let scopeLoading = $state(false);
   let scopeError = $state("");
   let templateConfigured = $state(false);
+  let templateUsesManualTotal = $state(false);
   let roomsLoaded = $state(false);
   let servicesLoading = $state(false);
   let servicesLoaded = $state(false);
@@ -141,6 +143,8 @@
 
   function scopeChanged(change: "property" | "locale" | "variant" | "asOf") {
     invalidatePreview();
+    templateUsesManualTotal = false;
+    if (change === "property" || change === "locale" || change === "variant") totalAmountManual = "";
     if (change === "property" || change === "locale") {
       roomCode = "";
       selectedServices = [];
@@ -182,7 +186,7 @@
       if (requestId !== scopeRequestId) return;
       if (!templateResponse.ok || !roomResponse.ok || !policyResponse.ok) throw new Error("scope-unavailable");
       const [templateResult, roomResult, policyResult] = await Promise.all([
-        templateResponse.json() as Promise<{ configured: boolean }>,
+        templateResponse.json() as Promise<{ configured: boolean; item: ApprovedTemplate | null }>,
         roomResponse.json() as Promise<{ items: Room[] }>,
         policyResponse.json() as Promise<{ items: Array<Policy & { contentType?: string }>; page: number; limit: number; total: number }>,
       ]);
@@ -205,6 +209,11 @@
         allPolicyItems.push(...nextPage.items);
       }
       templateConfigured = templateResult.configured;
+      templateUsesManualTotal = templateResult.item !== null && (
+        templateResult.item.requiredFields.includes("totalAmountManual")
+        || /\{\{\s*totalAmountManual\s*\}\}/.test(`${templateResult.item.subjectTemplate}\n${templateResult.item.bodyTemplate}`)
+      );
+      if (!templateUsesManualTotal) totalAmountManual = "";
       rooms = roomResult.items;
       policies = allPolicyItems.filter((policy) => policy.contentType === "POLICY");
       roomsLoaded = true;
@@ -325,7 +334,7 @@
         ...(roomCount.trim() ? { roomCount: optionalNumber(roomCount) } : {}),
         ...(pax.trim() ? { pax: optionalNumber(pax) } : {}),
         ...(confirmationNo.trim() ? { confirmationNo: confirmationNo.trim() } : {}),
-        ...(totalAmountManual.trim() ? { totalAmountManual } : {}),
+        ...(templateUsesManualTotal && totalAmountManual.trim() ? { totalAmountManual } : {}),
         ...(invoiceInfo.trim() ? { invoiceInfo: invoiceInfo.trim() } : {}),
       },
       context: {
@@ -485,7 +494,7 @@
 
       <div class="cfm-section-heading"><h3>Manual booking fields</h3><p>Optional amounts are accepted only when staff enters them directly.</p></div>
       <div class="cfm-form-grid">
-        <div class="field-group"><label for="cfm-total">Manual total (VND)</label><input id="cfm-total" value={totalAmountManual} inputmode="numeric" autocomplete="off" oninput={(event) => { totalAmountManual = event.currentTarget.value; fieldChanged(); }} /></div>
+        {#if templateUsesManualTotal}<div class="field-group"><label for="cfm-total">Manual total (VND)</label><input id="cfm-total" value={totalAmountManual} inputmode="numeric" autocomplete="off" oninput={(event) => { totalAmountManual = event.currentTarget.value; fieldChanged(); }} /></div>{/if}
         <div class="field-group cfm-wide-field"><label for="cfm-invoice">Invoice information</label><input id="cfm-invoice" value={invoiceInfo} maxlength="1000" autocomplete="off" oninput={(event) => { invoiceInfo = event.currentTarget.value; fieldChanged(); }} /></div>
       </div>
 
