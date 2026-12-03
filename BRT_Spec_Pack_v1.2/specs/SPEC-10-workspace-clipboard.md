@@ -1,6 +1,7 @@
 # SPEC-10 — Giao diện nghiệp vụ và clipboard Outlook
 
-**Project:** BRT v1.2 · **Status:** Ready for implementation planning (not implemented)  
+**Project:** BRT v1.2 · **Status:** Implementation and automated tests complete; T10-05 real Outlook paste acceptance is NOT RUN, so SPEC-10 remains PARTIAL.
+
 **Dependencies:** 06, 07, 09  
 **Scope:** R10, C15  
 **Test contract:** [TEST-10](../tests/TEST-10-workspace-clipboard.md)
@@ -13,11 +14,11 @@
 
 ### UI and clipboard
 - SPA routes `/login`, `/`, `/email`, `/cfm`, `/settings`, `/admin/*`; desktop-first 1366x768, responsive 390px; keyboard focus/labels, clear loading/empty/error states. Dashboard chỉ điều hướng hai chức năng chính, không invent KPI/booking history. Header property/locale rõ, user menu logout. Form + preview 2 panes trên desktop, stack trên mobile. UI dùng Svelte 5/shadcn-svelte/Tailwind, không duplicate state.
-- R10/C15: copy subject riêng và toàn bộ body; Clipboard API `navigator.clipboard.write` với `ClipboardItem` text/html + text/plain, trực tiếp từ click user, secure context HTTPS. Fallback `writeText` (plain) khi browser không hỗ trợ/permission denied, nếu không được thì chọn nội dung thủ công. Hiển thị rõ copy HTML vs plain, chỉ success sau Promise resolve. Không đọc clipboard nền, không lưu clipboard history.
-- HTML output đã sanitize, table đơn giản với inline style allowlist nếu cần Outlook (border/padding/text align, không CSS external); preserve line breaks, UTF-8 Vietnamese, currency. Preview sử dụng safe renderer; editor chỉ cho markup allowlist. Copy disabled nếu missing blocking fields hoặc stale preview.
+- R10/C15: Email Composer và Quick CFM copy subject riêng và toàn bộ body; Clipboard API `navigator.clipboard.write` với `ClipboardItem` text/html + text/plain, trực tiếp từ click user, secure context HTTPS. Fallback `writeText` (plain) khi browser không hỗ trợ/permission denied, nếu không được thì chọn nội dung thủ công. Hiển thị rõ copy HTML vs plain, chỉ success sau Promise resolve. Không đọc clipboard nền, không lưu clipboard history.
+- HTML từ template đã sanitize phía server; nếu nhân viên sửa body dạng plain text, BRT escape markup thành text trước khi tạo HTML clipboard và giữ line breaks. Không diễn giải markup người dùng, không CSS external. Preview dùng renderer an toàn. Copy disabled khi preview chưa ready hoặc đã stale.
 - Acceptance Outlook thực tế: classic Outlook Windows và Outlook mới nếu môi trường dùng; paste ở chế độ HTML, kiểm tra bảng, accent, chữ ký, dòng điều khoản. Nếu paste plain hoặc mất table, đánh dấu limitation, không cam kết HTML tương thích mọi version. Không có Outlook API/plugin.
 
 ### Definition of done
 - Implement code + migration/contracts/UI liên quan đúng phạm vi; cập nhật README dev nếu có thay đổi thao tác.
-- Chạy TEST-10, ghi evidence từng case và blocker; không đánh dấu manual/production PASS khi chưa thử thực tế.
+- Chạy TEST-10, ghi evidence từng case và blocker; T10-05 là gate manual trên Windows/Outlook, không đánh dấu PASS khi chưa thử thực tế.
 - Không regress SPEC đã hoàn thành; không commit secret, PII, bank data hoặc generated guest documents.

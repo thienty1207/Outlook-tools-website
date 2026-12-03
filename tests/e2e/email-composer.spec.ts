@@ -98,7 +98,8 @@ async function logOut(page: import("@playwright/test").Page) {
   await expect(page).toHaveURL("/login");
 }
 
-test("T07-01/T07-02/T07-03/T07-06: role-neutral composer search, selection, preview, and metadata favorites", async ({ page }) => {
+test("T07-01/T07-02/T07-03/T07-06/T10-01/T10-03/T10-04: composer preview, Outlook clipboard, stale preview, and metadata favorites", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: "http://127.0.0.1:4179" });
   await page.route("**/api/kb/properties", async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 250));
     await route.continue();
@@ -132,8 +133,36 @@ test("T07-01/T07-02/T07-03/T07-06: role-neutral composer search, selection, prev
   await expect(page.getByLabel("Email subject (editable)")).toHaveValue("Hello Synthetic UI guest");
   const body = page.getByLabel("Email body (editable)");
   await expect(body).toHaveValue(/Welcome Synthetic UI guest/);
-  await body.fill("Edited in page memory only");
-  await expect(page.getByRole("button", { name: "Copy to Outlook" })).toBeDisabled();
+  await body.fill("Edited in page memory only\nSecond line with tiếng Việt");
+  const copyBody = page.getByRole("button", { name: "Copy body to Outlook" });
+  await expect(copyBody).toBeEnabled();
+  await copyBody.click();
+  await expect(page.getByRole("status", { name: "Clipboard status" })).toHaveText("Email body copied as HTML for Outlook.");
+  const clipboardBody = await page.evaluate(async () => {
+    const [item] = await navigator.clipboard.read();
+    if (!item) throw new Error("No clipboard item was written.");
+    return {
+      html: await (await item.getType("text/html")).text(),
+      text: await (await item.getType("text/plain")).text(),
+    };
+  });
+  expect(clipboardBody.text).toBe("Edited in page memory only\nSecond line with tiếng Việt");
+  expect(clipboardBody.html).toContain("<p>Edited in page memory only</p>");
+  expect(clipboardBody.html).toContain("Second line with tiếng Việt");
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await copyBody.focus();
+  await expect(copyBody).toBeFocused();
+  await page.evaluate(() => Object.defineProperty(window, "ClipboardItem", { configurable: true, value: undefined }));
+  await copyBody.click();
+  await expect(page.getByRole("status", { name: "Clipboard status" })).toHaveText("Email body copied as plain text.");
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("Edited in page memory only\nSecond line with tiếng Việt");
+  await page.getByRole("button", { name: "Copy subject" }).click();
+  await expect(page.getByRole("status", { name: "Clipboard status" })).toHaveText("Email subject copied as plain text.");
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("Hello Synthetic UI guest");
+  await page.getByLabel("Guest name").fill("Synthetic Updated UI guest");
+  await expect(page.getByRole("button", { name: "Copy body to Outlook" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Generate preview" })).toBeEnabled();
 
   await page.getByRole("button", { name: "Save selection" }).click();
   await page.getByLabel("Favorite name").fill("Arrival set");
@@ -189,7 +218,7 @@ test("T07-07/T07-08: favorite topics must still be current; empty properties sta
   await page.getByLabel("Property", { exact: true }).selectOption(emptyPropertyId);
   await expect(page.getByTestId("email-topic-empty")).toContainText("No approved topics are configured");
   await expect(page.getByRole("button", { name: "Generate preview" })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Copy to Outlook" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Copy body to Outlook" })).toBeDisabled();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });

@@ -39,11 +39,11 @@ test.beforeAll(async () => {
     await fixtureWriter`
       INSERT INTO templates (id, property_id, kind, locale, variant, revision, status, subject_template, body_template, required_fields, approved_by, approved_at) VALUES
         (${templateId}::uuid, ${propertyId}::uuid, 'CFM', 'en', 'RESORT', 1, 'APPROVED', 'Synthetic CFM · {{guestName}}',
-          '<p>{{guestName}} · {{roomLabel}} · {{roomRateVnd}} · {{nights}}</p><p>{{services}}</p><p>{{signature}}</p>',
+          '<table><tbody><tr><th>Guest</th><td>{{guestName}}</td><td>{{roomLabel}}</td></tr><tr><th>Rate</th><td>{{roomRateVnd}}</td><td>{{nights}}</td></tr></tbody></table><p>{{services}} · Phòng tổng hợp · Bữa sáng</p><p>{{signature}}</p><script>window.__templateScriptRan = true</script><img src="https://clipboard-test.invalid/pixel" onerror="window.__templateImageRan = true">',
           '["guestName", "roomLabel", "roomRateVnd", "services", "bookingPolicy", "signature"]'::jsonb, ${identities.users[0]!.id}, now()),
         (${crypto.randomUUID()}::uuid, ${propertyId}::uuid, 'CFM', 'en', 'VILLA', 1, 'APPROVED', 'Synthetic Villa CFM · {{guestName}}',
           '<p>{{guestName}} · {{roomLabel}} · {{roomRateVnd}} · {{nights}}</p><p>{{totalAmountManual}}</p><p>{{services}}</p><p>{{signature}}</p>',
-          '["guestName", "roomLabel", "roomRateVnd", "services", "bookingPolicy", "signature"]'::jsonb, ${identities.users[0]!.id}, now())
+          '["guestName", "roomLabel", "roomRateVnd", "services", "bookingPolicy", "signature", "totalAmountManual"]'::jsonb, ${identities.users[0]!.id}, now())
     `;
   } catch (error) {
     await cleanupBusinessFixtures();
@@ -108,6 +108,129 @@ async function logIn(page: import("@playwright/test").Page) {
   await expect(page).toHaveURL("/cfm");
 }
 
+async function generateClipboardPreview(page: import("@playwright/test").Page, guestName = "Synthetic Clipboard Guest", variant: "RESORT" | "VILLA" = "RESORT") {
+  await logIn(page);
+  await page.getByLabel("Property").selectOption(propertyId);
+  await page.getByLabel("Language").selectOption("en");
+  await page.getByLabel("CFM variant").selectOption(variant);
+  await page.getByLabel("Applicable date").fill("2031-04-01");
+  await page.getByLabel("Guest name").fill(guestName);
+  await page.getByLabel("Check-in").fill("2031-04-10");
+  await page.getByLabel("Check-out").fill("2031-04-12");
+  await page.getByLabel("Room", { exact: true }).selectOption("DLX");
+  await page.getByLabel("Room rate (VND, entered by staff)").fill("7654321");
+  await page.getByLabel("Service", { exact: true }).selectOption("BREAKFAST");
+  await page.getByLabel("Service quantity").fill("2");
+  await page.getByRole("button", { name: "Add service" }).click();
+  await page.getByRole("checkbox", { name: /Synthetic general policy/ }).check();
+  await page.getByRole("button", { name: "Generate preview" }).click();
+  await expect(page.getByLabel("Preview subject")).toHaveValue(`${variant === "VILLA" ? "Synthetic Villa CFM" : "Synthetic CFM"} · ${guestName}`);
+}
+
+test("T10-01: CFM copy writes current rich and plain body plus a separate subject to the real clipboard", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: "http://127.0.0.1:4179" });
+  await generateClipboardPreview(page);
+  await page.getByRole("button", { name: "Copy body to Outlook" }).click();
+  await expect(page.getByRole("status", { name: "Clipboard status" })).toHaveText("CFM body copied as HTML for Outlook.");
+
+  const bodyClipboard = await page.evaluate(async () => {
+    const [item] = await navigator.clipboard.read();
+    if (!item) throw new Error("No clipboard item was written.");
+    return {
+      html: await (await item.getType("text/html")).text(),
+      text: await (await item.getType("text/plain")).text(),
+    };
+  });
+  await expect(page.getByLabel("Preview body")).toHaveValue(bodyClipboard.text);
+  expect(bodyClipboard.html).toContain("<table>");
+  expect(bodyClipboard.html).toContain("Phòng tổng hợp");
+  expect(bodyClipboard.html).toContain("Bữa sáng");
+  expect(bodyClipboard.html).not.toMatch(/<script|<img|onerror|clipboard-test\.invalid/i);
+
+  await page.getByRole("button", { name: "Copy subject" }).click();
+  await expect(page.getByRole("status", { name: "Clipboard status" })).toHaveText("CFM subject copied as plain text.");
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("Synthetic CFM · Synthetic Clipboard Guest");
+  const securityFlags = await page.evaluate(() => ({ scriptRan: Boolean((window as Window & { __templateScriptRan?: boolean }).__templateScriptRan), imageRan: Boolean((window as Window & { __templateImageRan?: boolean }).__templateImageRan) }));
+  expect(securityFlags).toEqual({ scriptRan: false, imageRan: false });
+});
+
+test("T10-02: unsupported ClipboardItem falls back to real plain-text clipboard write", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: "http://127.0.0.1:4179" });
+  await generateClipboardPreview(page, "Synthetic Fallback Guest");
+  await page.evaluate(() => Object.defineProperty(window, "ClipboardItem", { configurable: true, value: undefined }));
+  await page.getByRole("button", { name: "Copy body to Outlook" }).click();
+  await expect(page.getByRole("status", { name: "Clipboard status" })).toHaveText("CFM body copied as plain text.");
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("Synthetic Fallback Guest");
+});
+
+test("T10-02: denied clipboard permission selects body text and explains manual copy", async ({ page }) => {
+  await generateClipboardPreview(page, "Synthetic Manual Copy Guest");
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Browser.setPermission", { permission: { name: "clipboard-read" }, setting: "denied", origin: "http://127.0.0.1:4179" });
+  await cdp.send("Browser.setPermission", { permission: { name: "clipboard-write" }, setting: "denied", origin: "http://127.0.0.1:4179" });
+  await page.getByRole("button", { name: "Copy body to Outlook" }).click();
+  await expect(page.getByRole("status", { name: "Clipboard status" })).toHaveText("Automatic copy failed. The preview body is selected; copy it manually.");
+  const selection = await page.getByLabel("Preview body").evaluate((element) => ({
+    active: document.activeElement === element,
+    selected: (element as HTMLTextAreaElement).selectionEnd > (element as HTMLTextAreaElement).selectionStart,
+  }));
+  expect(selection).toEqual({ active: true, selected: true });
+});
+
+test("T10-03: missing required CFM fields disable subject and body copy", async ({ page }) => {
+  await generateClipboardPreview(page, "Synthetic Incomplete Guest", "VILLA");
+  await expect(page.getByLabel("Manual total (VND)")).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Copy subject" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Copy body to Outlook" })).toBeDisabled();
+});
+
+test("T10-03: changing a booking detail removes copy controls for the stale preview", async ({ page }) => {
+  await generateClipboardPreview(page, "Synthetic Stale Guest");
+  await expect(page.getByRole("button", { name: "Copy body to Outlook" })).toBeEnabled();
+  await page.getByLabel("Check-out").fill("2031-04-13");
+  await expect(page.getByRole("button", { name: /Copy (body|subject)/ })).toHaveCount(0);
+  await expect(page.getByText("Generate a new preview after changing any booking detail.", { exact: true })).toBeVisible();
+});
+
+test("T10-06: edited markup is escaped in copied HTML and causes no remote request", async ({ page }) => {
+  const remoteRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().startsWith("https://clipboard-test.invalid/")) remoteRequests.push(request.url());
+  });
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: "http://127.0.0.1:4179" });
+  await generateClipboardPreview(page, "Synthetic Security Guest");
+  const attack = '<img src="https://clipboard-test.invalid/user" onerror="window.__editedImageRan=true"><script>window.__editedScriptRan=true</script>';
+  await page.getByLabel("Preview body").fill(attack);
+  await page.getByRole("button", { name: "Copy body to Outlook" }).click();
+  await expect(page.getByRole("status", { name: "Clipboard status" })).toHaveText("CFM body copied as HTML for Outlook.");
+  const copiedHtml = await page.evaluate(async () => {
+    const [item] = await navigator.clipboard.read();
+    if (!item) throw new Error("No clipboard item was written.");
+    return (await (await item.getType("text/html")).text());
+  });
+  expect(copiedHtml).toContain('&lt;img src="https://clipboard-test.invalid/user"');
+  expect(copiedHtml).not.toMatch(/<script|<img/i);
+  const activeMarkup = await page.evaluate((html) => {
+    const documentFromClipboard = new DOMParser().parseFromString(html, "text/html");
+    return Boolean(documentFromClipboard.querySelector("script, img, [onerror]"));
+  }, copiedHtml);
+  expect(activeMarkup).toBe(false);
+  expect(remoteRequests).toEqual([]);
+});
+
+test("T10-04: CFM copy controls stay keyboard accessible and fit a 390px viewport", async ({ page }) => {
+  await generateClipboardPreview(page, "Synthetic Mobile Guest");
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const bodyCopy = page.getByRole("button", { name: "Copy body to Outlook" });
+  await bodyCopy.focus();
+  await expect(bodyCopy).toBeFocused();
+  const desktopDimensions = await page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth }));
+  expect(desktopDimensions.document).toBeLessThanOrEqual(desktopDimensions.viewport);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const dimensions = await page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth }));
+  expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport);
+});
+
 test("T09-01/T09-02/T09-06: structured CFM input, canonical preview, manual edit flag, and booking edit invalidation", async ({ page }) => {
   const storageWrites: string[] = [];
   await page.addInitScript(() => {
@@ -135,11 +258,12 @@ test("T09-01/T09-02/T09-06: structured CFM input, canonical preview, manual edit
   await page.getByRole("checkbox", { name: /Synthetic general policy/ }).check();
   await page.getByRole("button", { name: "Generate preview" }).click();
   await expect(page.getByLabel("Preview subject")).toHaveValue("Synthetic CFM · Synthetic Browser Guest");
-  await expect(page.getByLabel("Preview body")).toHaveValue(/Synthetic Browser Guest.*7654321.*2/);
+  await expect(page.getByLabel("Preview body")).toHaveValue(/Synthetic Browser Guest[\s\S]*7654321[\s\S]*2/);
   await expect(page.getByLabel("Preview body")).toHaveValue(/120000 VND \/ PER_PERSON · quantity 2/);
   await expect(page.getByLabel("Preview body")).not.toHaveValue(/240000/);
   await expect(page.getByTestId("cfm-revisions")).toContainText("Revision 1");
-  await expect(page.getByRole("button", { name: /copy/i })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Copy subject" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Copy body to Outlook" })).toBeEnabled();
 
   await page.getByLabel("Preview body").fill("Manually edited synthetic preview");
   await expect(page.getByText(/Preview edited manually/)).toBeVisible();

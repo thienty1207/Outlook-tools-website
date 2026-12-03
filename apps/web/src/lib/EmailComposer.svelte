@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { AlertCircle, Check, ChevronDown, FileText, Heart, Mail, Plus, RefreshCw, Search, X } from "@lucide/svelte";
+  import { copyOutlookBody, copyOutlookSubject, plainTextToSafeHtml } from "./outlook-clipboard";
 
   type Locale = "vi" | "en";
   type Property = { id: string; code: string; name: string };
@@ -127,6 +128,8 @@
   let issues = $state<EmailIssue[]>([]);
   let generateBusy = $state(false);
   let generateError = $state("");
+  let clipboardBusy = $state(false);
+  let clipboardStatus = $state("");
   let favoriteLabel = $state("");
   let favoriteFormOpen = $state(false);
   let favoriteBusy = $state(false);
@@ -146,6 +149,9 @@
     && !scopeLoading
     && !generateBusy,
   ));
+  const canCopyEmailPreview = $derived(Boolean(draft?.ready && !generateBusy && !clipboardBusy));
+  const canCopyEmailSubject = $derived(Boolean(canCopyEmailPreview && draftSubject.trim()));
+  const canCopyEmailBody = $derived(Boolean(canCopyEmailPreview && draftBody.trim()));
 
   onMount(() => {
     void loadProperties();
@@ -187,10 +193,19 @@
     draftBody = "";
     issues = [];
     generateError = "";
+    clipboardStatus = "";
     favoriteMessage = "";
     favoriteFormOpen = false;
     if (searchTimer) clearTimeout(searchTimer);
     searchController?.abort();
+  }
+
+  function invalidateEmailPreview() {
+    if (!draft) return;
+    draft = null;
+    draftSubject = "";
+    draftBody = "";
+    clipboardStatus = "";
   }
 
   function scopeChanged() {
@@ -352,7 +367,7 @@
       return;
     }
     selectedTopics = [...selectedTopics, topic];
-    draft = null;
+    invalidateEmailPreview();
     issues = [];
     searchText = "";
     searchResults = [];
@@ -362,7 +377,7 @@
 
   function removeTopic(topicKey: string) {
     selectedTopics = selectedTopics.filter((topic) => topic.topicKey !== topicKey);
-    draft = null;
+    invalidateEmailPreview();
     issues = [];
   }
 
@@ -419,12 +434,14 @@
     const quantity = Number(serviceQuantity);
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) return;
     selectedServices = [...selectedServices, { serviceCodeId: serviceToAdd, quantity }];
+    invalidateEmailPreview();
     serviceToAdd = "";
     serviceQuantity = "1";
   }
 
   function removeService(serviceCodeId: string) {
     selectedServices = selectedServices.filter((item) => item.serviceCodeId !== serviceCodeId);
+    invalidateEmailPreview();
   }
 
   function buildVariables(): Record<string, unknown> {
@@ -448,8 +465,11 @@
     if (!canGenerate) return;
     generateBusy = true;
     generateError = "";
+    clipboardStatus = "";
     issues = [];
     draft = null;
+    draftSubject = "";
+    draftBody = "";
     const variables = buildVariables();
     if ((variables.checkIn === undefined) !== (variables.checkOut === undefined)) {
       issues = [{ code: "MISSING_CONTEXT", topicKeys: selectedTopics.map((topic) => topic.topicKey), fields: ["checkIn", "checkOut"] }];
@@ -489,6 +509,51 @@
     }
   }
 
+  function selectEmailPreviewField(fieldId: string) {
+    const field = document.getElementById(fieldId);
+    if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
+      field.focus();
+      field.select();
+    }
+  }
+
+  async function copyEmailSubject() {
+    if (!canCopyEmailSubject) return;
+    clipboardBusy = true;
+    clipboardStatus = "";
+    try {
+      const result = await copyOutlookSubject(draftSubject);
+      clipboardStatus = result === "text" ? "Email subject copied as plain text." : "Automatic copy failed. The email subject is selected; copy it manually.";
+      if (result === "manual") selectEmailPreviewField("email-preview-subject");
+    } catch {
+      clipboardStatus = "Automatic copy failed. The email subject is selected; copy it manually.";
+      selectEmailPreviewField("email-preview-subject");
+    } finally {
+      clipboardBusy = false;
+    }
+  }
+
+  async function copyEmailBody() {
+    if (!canCopyEmailBody || !draft) return;
+    clipboardBusy = true;
+    clipboardStatus = "";
+    const html = draftBody === draft.text ? draft.html : plainTextToSafeHtml(draftBody);
+    try {
+      const result = await copyOutlookBody(html, draftBody);
+      clipboardStatus = result === "html"
+        ? "Email body copied as HTML for Outlook."
+        : result === "text"
+          ? "Email body copied as plain text."
+          : "Automatic copy failed. The email body is selected; copy it manually.";
+      if (result === "manual") selectEmailPreviewField("email-preview-body");
+    } catch {
+      clipboardStatus = "Automatic copy failed. The email body is selected; copy it manually.";
+      selectEmailPreviewField("email-preview-body");
+    } finally {
+      clipboardBusy = false;
+    }
+  }
+
   function useFavorite(favorite: Favorite) {
     if (favorite.stale) return;
     const topicsById = new Map(approvedTopics.map((topic) => [topic.topicId, topic]));
@@ -499,7 +564,7 @@
       return;
     }
     selectedTopics = resolved.filter((topic): topic is ApprovedTopic => topic !== undefined);
-    draft = null;
+    invalidateEmailPreview();
     issues = [];
     variableDraft = {};
     selectedServices = [];
@@ -635,12 +700,12 @@
               <section class="email-context-section" aria-labelledby="email-context-heading">
                 <div class="email-subsection-heading"><h3 id="email-context-heading">Booking details</h3><span>Only fields required by selected topics</span></div>
                 <div class="email-context-grid">
-                  <div class="field-group"><label for="email-guest-name">Guest name</label><input id="email-guest-name" bind:value={guestName} maxlength="200" autocomplete="off" /></div>
+                  <div class="field-group"><label for="email-guest-name">Guest name</label><input id="email-guest-name" value={guestName} maxlength="200" autocomplete="off" oninput={(event) => { guestName = event.currentTarget.value; invalidateEmailPreview(); }} /></div>
                   {#each requiredContextFields() as field (field.name)}
                     {#if field.name === "roomCode"}
-                      <div class="field-group"><label for="context-roomCode">{field.label}</label><select id="context-roomCode" bind:value={variableDraft[field.name]}><option value="">Choose a current room</option>{#each rooms as room (room.id)}<option value={room.code}>{room.code} — {room.label}</option>{/each}</select></div>
+                      <div class="field-group"><label for="context-roomCode">{field.label}</label><select id="context-roomCode" bind:value={variableDraft[field.name]} onchange={invalidateEmailPreview}><option value="">Choose a current room</option>{#each rooms as room (room.id)}<option value={room.code}>{room.code} — {room.label}</option>{/each}</select></div>
                     {:else}
-                      <div class="field-group"><label for={`context-${field.name}`}>{field.label}</label><input id={`context-${field.name}`} type={field.type === "amount" ? "text" : field.type} inputmode={field.type === "amount" ? "numeric" : undefined} min={field.type === "number" ? (field.name === "guestCount" ? 1 : 0) : undefined} max={field.name === "guestCount" ? 100 : field.name === "childAge" ? 120 : undefined} maxlength={field.type === "text" ? 120 : undefined} pattern={field.type === "amount" ? "0|[1-9][0-9]{0,12}" : undefined} value={variableDraft[field.name] ?? ""} oninput={(event) => variableDraft[field.name] = (event.currentTarget as HTMLInputElement).value} /></div>
+                      <div class="field-group"><label for={`context-${field.name}`}>{field.label}</label><input id={`context-${field.name}`} type={field.type === "amount" ? "text" : field.type} inputmode={field.type === "amount" ? "numeric" : undefined} min={field.type === "number" ? (field.name === "guestCount" ? 1 : 0) : undefined} max={field.name === "guestCount" ? 100 : field.name === "childAge" ? 120 : undefined} maxlength={field.type === "text" ? 120 : undefined} pattern={field.type === "amount" ? "0|[1-9][0-9]{0,12}" : undefined} value={variableDraft[field.name] ?? ""} oninput={(event) => { variableDraft[field.name] = (event.currentTarget as HTMLInputElement).value; invalidateEmailPreview(); }} /></div>
                     {/if}
                   {/each}
                 </div>
@@ -654,7 +719,7 @@
               {:else}
                 <div class="email-service-controls">
                   <div class="field-group"><label for="email-service-select">Service</label><select id="email-service-select" bind:value={serviceToAdd}><option value="">Choose a service with an effective rate</option>{#each services as service (service.id)}<option value={service.id} disabled={service.rateState !== "effective" || !service.rate}>{service.code} — {service.label}{service.rateState === "effective" && service.rate ? ` · ${service.rate.amountVnd} VND / ${service.rate.unit}` : " · unavailable"}</option>{/each}</select></div>
-                  <div class="field-group email-quantity-field"><label for="email-service-quantity">Quantity</label><input id="email-service-quantity" type="number" min="1" max="1000" bind:value={serviceQuantity} /></div>
+                  <div class="field-group email-quantity-field"><label for="email-service-quantity">Quantity</label><input id="email-service-quantity" type="number" min="1" max="1000" bind:value={serviceQuantity} oninput={invalidateEmailPreview} /></div>
                   <button class="button button-secondary" type="button" onclick={addService} disabled={!serviceToAdd || selectedServices.some((item) => item.serviceCodeId === serviceToAdd)}><Plus size={14} aria-hidden="true" />Add service</button>
                 </div>
                 {#if selectedServices.length > 0}<ul class="email-service-list">{#each selectedServices as selected (selected.serviceCodeId)}{@const service = services.find((item) => item.id === selected.serviceCodeId)}<li><span>{service?.code} — {service?.label} · {service?.rate?.amountVnd} VND / {service?.rate?.unit} · quantity {selected.quantity}</span><button type="button" aria-label={`Remove ${service?.code ?? "service"}`} onclick={() => removeService(selected.serviceCodeId)}><X size={14} aria-hidden="true" /></button></li>{/each}</ul>{/if}
@@ -691,12 +756,16 @@
           <div class="field-group email-body-editor"><label for="email-preview-body">Email body (editable)</label><textarea id="email-preview-body" bind:value={draftBody} rows="14"></textarea></div>
           {#if draft.warnings.length > 0}<div class="email-inline-warning" role="status">{#each draft.warnings as warning, index (`${warning}-${index}`)}<span>{warning === "SIGNATURE_NOT_CONFIGURED" ? "Your personal signature is not configured." : warning}</span>{/each}</div>{/if}
           <div class="email-revision-list" aria-label="Source revisions"><strong>Sources</strong><span>Email template · revision {draft.revisions.template?.revision}</span>{#each draft.revisions.topics as topic (topic.id)}<span>{topic.topicKey} · revision {topic.revision}</span>{/each}{#each draft.revisions.services as service (service.id)}<span>Catalog rate · revision {service.revision}</span>{/each}</div>
-          <div class="email-preview-actions"><button class="button button-secondary" type="button" disabled aria-label="Copy to Outlook" title="Copy is part of SPEC-10">Copy to Outlook</button><span>Copy becomes available in the approved next phase.</span></div>
+          <div class="email-preview-actions">
+            <button class="button button-secondary" type="button" onclick={() => void copyEmailSubject()} disabled={!canCopyEmailSubject}>{clipboardBusy ? "Copying…" : "Copy subject"}</button>
+            <button class="button button-primary" type="button" onclick={() => void copyEmailBody()} disabled={!canCopyEmailBody}>{clipboardBusy ? "Copying…" : "Copy body to Outlook"}</button>
+          </div>
+          {#if clipboardStatus}<p class="email-inline-success" role="status" aria-label="Clipboard status">{clipboardStatus}</p>{/if}
         </div>
       {:else if draft && !draft.ready}
         <div class="email-preview-state email-preview-blocked" role="status"><span class="empty-state-icon" aria-hidden="true"><AlertCircle size={19} /></span><h3>Draft needs more information</h3><p>Resolve the issues in Approved sources before a preview can be shown.</p><button class="button button-secondary" type="button" onclick={() => { draft = null; issues = []; }}>Review details</button></div>
       {:else}
-        <div class="email-preview-state" role="status"><span class="empty-state-icon" aria-hidden="true"><Mail size={20} /></span><h3>No draft to preview</h3><p>Choose a property, select approved topics, and generate a preview.</p><button class="button button-secondary" type="button" disabled aria-label="Copy to Outlook" title="Copy is part of SPEC-10">Copy to Outlook</button></div>
+        <div class="email-preview-state" role="status"><span class="empty-state-icon" aria-hidden="true"><Mail size={20} /></span><h3>No draft to preview</h3><p>Choose a property, select approved topics, and generate a preview.</p><div class="email-preview-actions"><button class="button button-secondary" type="button" disabled>Copy subject</button><button class="button button-primary" type="button" disabled>Copy body to Outlook</button></div></div>
       {/if}
     </section>
   </div>

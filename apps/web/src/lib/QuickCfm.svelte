@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { AlertCircle, CheckCircle2, FileText, Plus, RefreshCw, Trash2 } from "@lucide/svelte";
+  import { copyOutlookBody, copyOutlookSubject, plainTextToSafeHtml } from "./outlook-clipboard";
 
   type Locale = "vi" | "en";
   type Variant = "RESORT" | "VILLA";
@@ -84,6 +85,8 @@
   let generateBusy = $state(false);
   let generateError = $state("");
   let generateIssues = $state<Issue[]>([]);
+  let clipboardBusy = $state(false);
+  let clipboardStatus = $state("");
 
   const validStay = $derived(Boolean(checkIn && checkOut && checkOut > checkIn));
   const validRate = $derived(/^[1-9][0-9]{0,12}$/.test(roomRateVnd) && BigInt(roomRateVnd || "0") <= 1_000_000_000_000n);
@@ -97,6 +100,9 @@
     configured && selectedPolicyKeys.length > 0 && validStay && validRate && validRoomCount && validPax && validChildAge && guestName.trim() && roomCode && servicesLoaded
     && !scopeLoading && !servicesLoading && !generateBusy,
   ));
+  const cfmReadyToCopy = $derived(Boolean(preview?.ready && !generateBusy && !clipboardBusy));
+  const canCopyCfmSubject = $derived(Boolean(cfmReadyToCopy && previewSubject.trim()));
+  const canCopyCfmBody = $derived(Boolean(cfmReadyToCopy && previewBody.trim()));
   const selectedServicesForContext = $derived(selectedServices.map(({ code }) => code));
 
   onMount(() => {
@@ -111,6 +117,7 @@
     previewEdited = false;
     generateError = "";
     generateIssues = [];
+    clipboardStatus = "";
   }
 
   function optionalIntegerIsValid(value: string, minimum: number, maximum: number): boolean {
@@ -387,6 +394,51 @@
     previewEdited = true;
   }
 
+  function selectPreviewField(fieldId: string) {
+    const field = document.getElementById(fieldId);
+    if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
+      field.focus();
+      field.select();
+    }
+  }
+
+  async function copyCfmSubject() {
+    if (!canCopyCfmSubject) return;
+    clipboardBusy = true;
+    clipboardStatus = "";
+    try {
+      const result = await copyOutlookSubject(previewSubject);
+      clipboardStatus = result === "text" ? "CFM subject copied as plain text." : "Automatic copy failed. The subject is selected; copy it manually.";
+      if (result === "manual") selectPreviewField("cfm-preview-subject");
+    } catch {
+      clipboardStatus = "Automatic copy failed. The subject is selected; copy it manually.";
+      selectPreviewField("cfm-preview-subject");
+    } finally {
+      clipboardBusy = false;
+    }
+  }
+
+  async function copyCfmBody() {
+    if (!canCopyCfmBody || !preview) return;
+    clipboardBusy = true;
+    clipboardStatus = "";
+    const html = previewBody === preview.text ? preview.html : plainTextToSafeHtml(previewBody);
+    try {
+      const result = await copyOutlookBody(html, previewBody);
+      clipboardStatus = result === "html"
+        ? "CFM body copied as HTML for Outlook."
+        : result === "text"
+          ? "CFM body copied as plain text."
+          : "Automatic copy failed. The preview body is selected; copy it manually.";
+      if (result === "manual") selectPreviewField("cfm-preview-body");
+    } catch {
+      clipboardStatus = "Automatic copy failed. The preview body is selected; copy it manually.";
+      selectPreviewField("cfm-preview-body");
+    } finally {
+      clipboardBusy = false;
+    }
+  }
+
   function fieldChanged() {
     invalidatePreview();
   }
@@ -521,7 +573,11 @@
           {#if previewEdited}<p class="form-warning" role="status">Preview edited manually. Booking details still match the generated revision.</p>{/if}
           {#if preview.warnings.length > 0}<div class="cfm-preview-notes"><h3>Warnings</h3>{#each preview.warnings as warning, index (`${warning.code}-${index}`)}<p>{warning.message}</p>{/each}</div>{/if}
           <div class="cfm-revisions" data-testid="cfm-revisions"><h3>Source revisions</h3>{#if preview.revisions.template}<p>Template · Revision {preview.revisions.template.revision}</p>{/if}{#if preview.revisions.paymentProfile}<p>Payment profile · Revision {preview.revisions.paymentProfile.revision}</p>{/if}{#each preview.revisions.services as item, index (`${item.code}-${item.id}-${index}`)}<p>Service {item.code} · Revision {item.revision}</p>{/each}{#each preview.revisions.policies as item (item.topicKey)}<p>Policy {item.topicKey} · Revision {item.revision}</p>{/each}</div>
-          <button class="button button-secondary cfm-copy-button" type="button" disabled title="Copy becomes available in SPEC-10">Copy unavailable until SPEC-10</button>
+          <div class="cfm-copy-actions">
+            <button class="button button-secondary" type="button" onclick={() => void copyCfmSubject()} disabled={!canCopyCfmSubject}>{clipboardBusy ? "Copying…" : "Copy subject"}</button>
+            <button class="button button-primary" type="button" onclick={() => void copyCfmBody()} disabled={!canCopyCfmBody}>{clipboardBusy ? "Copying…" : "Copy body to Outlook"}</button>
+          </div>
+          {#if clipboardStatus}<p class="cfm-clipboard-status" role="status" aria-label="Clipboard status">{clipboardStatus}</p>{/if}
         </div>
       {:else}
         <div class="cfm-preview-empty" data-testid="cfm-preview" role="status"><span class="empty-state-icon"><FileText size={20} aria-hidden="true" /></span><h3>No preview yet</h3><p>{configured ? "Complete the booking details and generate a preview." : "Select configured approved sources before generating a preview."}</p></div>

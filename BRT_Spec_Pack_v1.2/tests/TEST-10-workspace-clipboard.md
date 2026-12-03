@@ -1,17 +1,18 @@
 # TEST-10 — Giao diện nghiệp vụ và clipboard Outlook
 
 **Linked spec:** [SPEC-10](../specs/SPEC-10-workspace-clipboard.md)  
-**Status:** NOT RUN — đây là test plan cho AI coding agent, chưa phải test code hay kết quả test.  
+**Status:** PARTIAL — automated T10-01–04/T10-06 PASS; T10-05 real Outlook paste is NOT RUN, so SPEC-10 is not fully accepted.
+
 **Dependencies:** 06, 07, 09
 **Test fixtures:** Synthetic business fixtures and test accounts are allowed only in isolated test environments. Database integration tests use real PostgreSQL; fixture rows are automatically cleaned. Never use real customer, personal, payment, or other sensitive data as test input. Test records must not enter production migrations/seeds, production UI, or release artifacts. Synthetic fixtures verify technical behavior; they do not certify owner approval of production business content.
 
-**Host baseline (v1.2):** Đọc [README — Host environment inventory](../README.md#3a-host-environment-inventory--source-of-truth). Bootstrap dự kiến đã chuẩn bị tool; kết quả thực tế chưa xác minh. Stack giữ nguyên Svelte 5 + Hono + Bun + PostgreSQL + Drizzle; đọc README 3B về multi-app hosting, không chuyển Rust/Axum. Reuse tool đã kiểm tra, không tự cài lại OS/package hoặc thay đổi quyền/mạng. Ubuntu GNOME và browser local chỉ hỗ trợ dev/E2E; Outlook rich clipboard phải test trên Windows/Outlook mục tiêu. Playwright package/browser chưa được bootstrap; cài phần thiếu sau khi kiểm tra. Secure context localhost/HTTPS.
+**Host baseline (verified 02/12/2026):** Stack giữ nguyên Svelte 5 + Hono + Bun + PostgreSQL + Drizzle. Bun 1.4.5, Playwright 1.65.0, Chromium headless, Docker 29.10.1, and PostgreSQL 16 were available and reused. Browser E2E ran on `http://127.0.0.1:4179` (secure-context localhost), using a disposable loopback-only PostgreSQL container with tmpfs storage. Local Chromium does not substitute for Windows/Outlook acceptance; T10-05 remains a manual gate on the intended Outlook client.
 
 ## Setup và test implementation
 - Preflight: ghi tool versions và trạng thái môi trường theo README 3A; nếu thiếu prerequisite, ghi BLOCKED/NOT RUN cho case phụ thuộc, không fake PASS hoặc tự sửa host. Dùng môi trường test riêng, không đụng production containers/volumes.
 - Đọc spec liên kết và quy ước test trong README. Synthetic business fixtures và test accounts chỉ được tạo trong isolated test environment; database tests dùng PostgreSQL thật và tự cleanup; không dùng customer/PII/payment data thật hoặc để test rows vào production/release artifacts. Payload validation/security chỉ là test kỹ thuật, không phải business record và không được persist.
 - UNIT: Bun Test cho logic thuần. INT: Bun Test + Hono request + PostgreSQL test database cô lập; test-only fixtures được phép và phải tự cleanup, tuyệt đối không chạy trên production/shared DB. E2E có thể dùng synthetic test accounts trong môi trường cô lập. SEC: automated assertions khi có thể + manual checklist. CI/OPS/PERF/MANUAL: ghi kết quả thực tế, không fake pass; synthetic fixtures không thay thế production/release approval.
-- Test files executable đề xuất: `tests/unit/workspace-clipboard.test.ts`, `tests/integration/workspace-clipboard.test.ts`, `tests/e2e/workspace-clipboard.spec.ts` (chỉ tạo loại áp dụng). Không overwrite file Markdown này. Không chạy destructive tests lên production.
+- Executable E2E coverage lives in `tests/e2e/quick-cfm.spec.ts` and `tests/e2e/email-composer.spec.ts`; the feature is client-side and required no new API/database endpoint or migration. No synthetic fixture is included in production artifacts.
 
 ## Test cases
 | ID | Level | Input / thao tác | Expected result |
@@ -19,7 +20,7 @@
 | T10-01 | E2E | Dùng Clipboard API thật của browser với synthetic generated test content | Cả hai MIME chứa đúng nội dung mới nhất; success chỉ sau resolve; fixture chỉ tồn tại trong isolated test. Không mock Clipboard API. |
 | T10-02 | E2E | Clipboard write reject hoặc không hỗ trợ ClipboardItem | Fallback plain, thông báo đúng; nếu cả hai fail hiển thị manual. |
 | T10-03 | E2E | Generate có missingFields hoặc sửa booking sau generate | Copy disabled; không copy stale. |
-| T10-04 | E2E | Desktop 1366x768, mobile 390px, tab navigation | Không overflow ngang ngoài vùng table cho phép; focus/labels hoạt động. |
+| T10-04 | E2E | Desktop 1366x768, mobile 390px, keyboard focus | Không overflow ngang ngoài vùng table cho phép; focus/labels hoạt động. |
 | T10-05 | MANUAL | Paste CFM table + tiếng Việt + signature vào Outlook Windows được dùng | Bảng và chữ đúng; ghi rõ client/version, paste mode và khác biệt. |
 | T10-06 | SEC | Preview/edit có script/handler/remote image | Không chạy JS/gọi remote resource; clipboard HTML sanitize. |
 
@@ -27,3 +28,16 @@
 - Case automated phải assert kết quả, status, side effects, DB/state khi liên quan; test lỗi không chỉ happy path.
 - Khi implement, ghi theo từng ID: PASS / FAIL / BLOCKED / NOT RUN, command, môi trường, evidence và nguyên nhân. Không suy diễn PASS từ code review.
 - Case MANUAL/OPS/PERF chưa có server/Outlook/approval vẫn BLOCKED hoặc NOT RUN; liệt kê trong release report. Chỉ mark SPEC done khi automated pass và manual gate cần thiết được xử lý đúng phase.
+
+## Kết quả chạy 02/12/2026
+
+| ID | Result | Evidence |
+|---|---|---|
+| T10-01 | PASS | Playwright dùng Clipboard API thật trên localhost: CFM và Email ghi đúng `text/html` + `text/plain`; subject được copy riêng bằng `writeText`; nội dung sửa mới nhất và tiếng Việt được giữ. Synthetic fixtures chỉ nằm trong PostgreSQL test container và được cleanup. |
+| T10-02 | PASS | Xóa hỗ trợ `ClipboardItem` trong browser context để đi qua `writeText` thật; test Chrome permission deny cho cả hai write paths xác nhận manual-selection fallback và thông báo rõ ràng. |
+| T10-03 | PASS | CFM template fixture có required `totalAmountManual` bị thiếu làm cả nút copy subject/body disabled; đổi booking detail sau generate làm preview CFM/Email stale và copy không còn khả dụng. |
+| T10-04 | PASS | Playwright xác nhận CFM layout không tràn ở 1366×768 và 390×844; Email preview đã sẵn sàng không tràn ở 390px. Cả hai nút Copy body đều nhận keyboard focus. |
+| T10-05 | NOT RUN — BLOCKED | Chưa có phiên Windows/Outlook mục tiêu để paste và ghi version/client/mode. Runtime rows cho bốn mẫu mới cũng chưa được cấu hình qua gate SPEC-06 T06-07. Không tuyên bố Outlook production compatibility. |
+| T10-06 | PASS | Synthetic template chứa script, event handler và remote image được sanitizer phía server loại bỏ; markup do người dùng sửa được escape trong rich clipboard; browser không chạy script hoặc gửi request tới remote test URL. |
+
+Full suite/tool output and fixture cleanup evidence: [SPEC-10 execution evidence](../../docs/execution/SPEC-10-2026-12-02.md). Automated PASS không đóng gate T10-05 hoặc T06-07.

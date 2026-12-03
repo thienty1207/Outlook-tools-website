@@ -2846,11 +2846,23 @@ h1 {
   line-height: 1.5;
 }
 
-.cfm-copy-button {
-  width: 100%;
+.cfm-copy-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.cfm-copy-actions > .button {
+  flex: 1 1 130px;
+  min-width: 0;
   min-height: 40px;
-  opacity: 0.72;
-  cursor: not-allowed;
+}
+
+.cfm-clipboard-status {
+  margin: 10px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .state-panel.error-panel,
