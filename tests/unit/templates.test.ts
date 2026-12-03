@@ -136,3 +136,25 @@ test("CFM text preview separates table cells and preserves paragraph breaks", ()
   expect(rendered.text).toContain("Amount | 100 VND");
   expect(rendered.text).toContain("Terms\nSignature");
 });
+
+test("template preview displays escaped values as text and preserves multiline value breaks", () => {
+  const rendered = renderTemplate({
+    subjectTemplate: "Hello {{ guestName }}",
+    bodyTemplate: "<p>Dear {{ guestName }}</p><p>{{ signature }}</p>",
+    requiredFields: ["guestName", "signature"],
+    values: { guestName: "A & B", signature: "Line one\nLine two" },
+  });
+
+  expect(rendered.subject).toBe("Hello A & B");
+  expect(rendered.text).toContain("Dear A & B");
+  expect(rendered.text).toContain("Line one\nLine two");
+  expect(rendered.html).toMatch(/Line one<br\s*\/?\s*>Line two/);
+
+  const literalEntity = renderTemplate({
+    subjectTemplate: "{{ guestName }}",
+    bodyTemplate: "<p>{{ guestName }}</p>",
+    requiredFields: [],
+    values: { guestName: "A &amp; B" },
+  });
+  expect(literalEntity.subject).toBe("A &amp; B");
+});

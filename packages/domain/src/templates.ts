@@ -57,12 +57,34 @@ function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
-function renderSource(source: string, values: Partial<Record<TemplateField, string>>): string {
+function renderSource(source: string, values: Partial<Record<TemplateField, string>>, preserveValueLineBreaks = false): string {
   const fields = templatePlaceholders(source);
   if (fields === null) throw new TemplateRenderError();
   return source.replace(/\{\{\s*([A-Za-z][A-Za-z0-9]*)\s*\}\}/g, (_token, key: string) => {
     if (!templateFieldSchema.safeParse(key).success) throw new TemplateRenderError();
-    return escapeHtml(values[key as TemplateField] ?? "");
+    const escapedValue = escapeHtml(values[key as TemplateField] ?? "");
+    return preserveValueLineBreaks ? escapedValue.replace(/\r\n?|\n/g, "<br>") : escapedValue;
+  });
+}
+
+function decodeEscapedHtmlText(value: string, decodeAngleBrackets = true): string {
+  const namedEntities: Record<string, string> = {
+    amp: "&",
+    apos: "'",
+    gt: ">",
+    lt: "<",
+    quot: '"',
+  };
+  return value.replace(/&(?:amp|apos|gt|lt|quot);|&#(?:x([\da-f]{1,6})|(\d{1,7}));/gi, (entity, hex: string | undefined, decimal: string | undefined) => {
+    if (hex || decimal) {
+      const codePoint = Number.parseInt(hex ?? decimal!, hex ? 16 : 10);
+      if (!decodeAngleBrackets && (codePoint === 0x3c || codePoint === 0x3e)) return entity;
+      if (codePoint <= 0x10ffff && !(codePoint >= 0xd800 && codePoint <= 0xdfff)) return String.fromCodePoint(codePoint);
+      return "\uFFFD";
+    }
+    const name = entity.slice(1, -1).toLowerCase();
+    if (!decodeAngleBrackets && (name === "lt" || name === "gt")) return entity;
+    return namedEntities[name] ?? entity;
   });
 }
 
@@ -71,7 +93,7 @@ function plainTextFromHtml(html: string): string {
     .replace(/<br\s*\/?\s*>/gi, "\n")
     .replace(/<\/(?:td|th)\s*>/gi, " | ")
     .replace(/<\/(?:tr|p|li|table|ul|ol)\s*>/gi, "\n");
-  return sanitizeHtml(separated, textPolicy)
+  return decodeEscapedHtmlText(sanitizeHtml(separated, textPolicy))
     .split(/\r?\n/)
     .map((line) => line.replace(/[ \t]*\|[ \t]*$/, "").trim())
     .filter(Boolean)
@@ -87,14 +109,14 @@ export function renderTemplate(input: TemplateRenderInput): TemplateRenderResult
   }
 
   const subjectSource = renderSource(subjectParsed.data, input.values);
-  const bodySource = renderSource(bodyParsed.data, input.values);
+  const bodySource = renderSource(bodyParsed.data, input.values, true);
   const referencedFields = [...new Set([
     ...templatePlaceholders(subjectParsed.data)!,
     ...templatePlaceholders(bodyParsed.data)!,
   ])] as TemplateField[];
   const missingFields = referencedFields.filter((field) => !input.values[field]?.trim());
   const requiredMissingFields = [...new Set(input.requiredFields)].filter((field) => !input.values[field]?.trim());
-  const subject = sanitizeHtml(subjectSource, textPolicy).trim();
+  const subject = decodeEscapedHtmlText(sanitizeHtml(subjectSource, textPolicy), false).trim();
   const html = sanitizeHtml(bodySource, htmlPolicy);
   const text = plainTextFromHtml(html);
   return {

@@ -103,6 +103,7 @@
   let propertyId = $state("");
   let locale = $state<Locale>("en");
   let asOf = $state(defaultAsOf());
+  let generationRequestId = 0;
   let approvedTopics = $state<ApprovedTopic[]>([]);
   let scopeLoading = $state(false);
   let scopeError = $state("");
@@ -177,6 +178,8 @@
   }
 
   function resetComposer() {
+    generationRequestId += 1;
+    generateBusy = false;
     selectedTopics = [];
     selectedServices = [];
     serviceToAdd = "";
@@ -201,7 +204,8 @@
   }
 
   function invalidateEmailPreview() {
-    if (!draft) return;
+    generationRequestId += 1;
+    generateBusy = false;
     draft = null;
     draftSubject = "";
     draftBody = "";
@@ -463,6 +467,7 @@
 
   async function generatePreview() {
     if (!canGenerate) return;
+    const requestId = ++generationRequestId;
     generateBusy = true;
     generateError = "";
     clipboardStatus = "";
@@ -491,6 +496,7 @@
         }),
       });
       const result = await response.json() as { draft?: EmailDraft; issues?: EmailIssue[]; requestId?: string };
+      if (requestId !== generationRequestId) return;
       if (response.ok && result.draft) {
         draft = result.draft;
         draftSubject = result.draft.subject;
@@ -503,9 +509,11 @@
         generateError = "A preview could not be generated. Check the selected sources and try again.";
       }
     } catch {
-      generateError = "A preview could not be generated. Check the connection and try again.";
+      if (requestId === generationRequestId) {
+        generateError = "A preview could not be generated. Check the connection and try again.";
+      }
     } finally {
-      generateBusy = false;
+      if (requestId === generationRequestId) generateBusy = false;
     }
   }
 
@@ -627,6 +635,13 @@
       <p class="eyebrow">Reservation tools</p>
       <h1>Smart Email Composer</h1>
       <p class="page-description">Build an editable email from approved topics, the current property template, and effective Catalog details.</p>
+      {#if propertyId}
+        <p class="page-description" role="status" aria-label="Current email scope" data-testid="email-scope">
+          {properties.find((entry) => entry.id === propertyId)?.name ?? "Selected property"}
+          {#if properties.find((entry) => entry.id === propertyId)?.code} · {properties.find((entry) => entry.id === propertyId)?.code}{/if}
+          · {locale === "en" ? "English" : "Tiếng Việt"} · {asOf}
+        </p>
+      {/if}
     </div>
   </div>
 

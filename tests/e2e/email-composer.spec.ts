@@ -136,6 +136,11 @@ test("T07-01/T07-02/T07-03/T07-06/T10-01/T10-03/T10-04: composer preview, Outloo
   await body.fill("Edited in page memory only\nSecond line with tiếng Việt");
   const copyBody = page.getByRole("button", { name: "Copy body to Outlook" });
   await expect(copyBody).toBeEnabled();
+  await body.focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Copy subject" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(copyBody).toBeFocused();
   await copyBody.click();
   await expect(page.getByRole("status", { name: "Clipboard status" })).toHaveText("Email body copied as HTML for Outlook.");
   const clipboardBody = await page.evaluate(async () => {
@@ -186,11 +191,60 @@ test("T07-01/T07-02/T07-03/T07-06/T10-01/T10-03/T10-04: composer preview, Outloo
   await expect(page.getByText("Current approved topic revisions were loaded from this favorite.", { exact: true })).toBeVisible();
 });
 
+test("T10-03: a response for an outdated Email booking is discarded", async ({ page }) => {
+  let releaseResponse!: () => void;
+  let markResponseReady!: () => void;
+  const responseReady = new Promise<void>((resolve) => { markResponseReady = resolve; });
+  const responseGate = new Promise<void>((resolve) => { releaseResponse = resolve; });
+
+  await page.route("**/api/email/generate", async (route) => {
+    const response = await route.fetch();
+    markResponseReady();
+    await responseGate;
+    await route.fulfill({ response });
+  });
+  await logIn(page, "user");
+  await page.getByLabel("Property", { exact: true }).selectOption(propertyId);
+  await page.getByLabel("Language").selectOption("en");
+  await page.getByLabel("Search approved topics").fill("arrival details");
+  await page.getByRole("option", { name: /Arrival information.*alias/i }).click();
+  await page.getByLabel("Guest name").fill("Synthetic Before Change");
+  const response = page.waitForResponse((candidate) => candidate.url().endsWith("/api/email/generate"));
+  await page.getByRole("button", { name: "Generate preview" }).click();
+  await responseReady;
+  await page.getByLabel("Guest name").fill("Synthetic After Change");
+  releaseResponse();
+  await response;
+
+  await expect(page.getByLabel("Email subject (editable)")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Copy body to Outlook" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Generate preview" })).toBeEnabled();
+});
+
+test("workspace home links directly to Email composer and Quick CFM", async ({ page }) => {
+  await logIn(page, "user");
+  await page.goto("/");
+
+  await expect(page.getByRole("heading", { name: "Workspace" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open Email composer" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open Quick CFM" })).toBeVisible();
+  await page.getByRole("link", { name: "Open Email composer" }).click();
+  await expect(page).toHaveURL("/email");
+  await page.goto("/");
+  await page.getByRole("link", { name: "Open Quick CFM" }).click();
+  await expect(page).toHaveURL("/cfm");
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
+  await expect(page.getByRole("status", { name: "Settings unavailable" })).toContainText("not configured");
+});
+
 test("T07-07/T07-08: favorite topics must still be current; empty properties stay unconfigured", async ({ page }) => {
   if (!fixtureWriter) throw new Error("Synthetic TEST-07 database fixture writer is unavailable.");
   await logIn(page, "user");
   await page.getByLabel("Property", { exact: true }).selectOption(propertyId);
   await page.getByLabel("Language").selectOption("en");
+  await expect(page.getByTestId("email-scope")).toContainText(propertyCode);
+  await expect(page.getByTestId("email-scope")).toContainText("English");
   await page.getByLabel("Search approved topics").fill("arrival details");
   await page.getByRole("option", { name: /Arrival information.*alias/i }).click();
   await page.getByLabel("Guest name").fill("Synthetic UI stale guest");

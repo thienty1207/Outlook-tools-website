@@ -19,8 +19,8 @@
 |---|---|---|---|
 | T10-01 | E2E | Dùng Clipboard API thật của browser với synthetic generated test content | Cả hai MIME chứa đúng nội dung mới nhất; success chỉ sau resolve; fixture chỉ tồn tại trong isolated test. Không mock Clipboard API. |
 | T10-02 | E2E | Clipboard write reject hoặc không hỗ trợ ClipboardItem | Fallback plain, thông báo đúng; nếu cả hai fail hiển thị manual. |
-| T10-03 | E2E | Generate có missingFields hoặc sửa booking sau generate | Copy disabled; không copy stale. |
-| T10-04 | E2E | Desktop 1366x768, mobile 390px, keyboard focus | Không overflow ngang ngoài vùng table cho phép; focus/labels hoạt động. |
+| T10-03 | E2E | Generate có missingFields; sửa booking sau generate; đổi guest/context khi Generate request còn chờ | Copy disabled; preview response cũ không được hiện lại, không copy stale. |
+| T10-04 | E2E | Desktop 1366x768, mobile 390px, Tab từ preview body qua subject/body copy, active property/language scope | Không overflow ngang ngoài vùng table cho phép; Tab đi đúng thứ tự, labels và scope hiện rõ. |
 | T10-05 | MANUAL | Paste CFM table + tiếng Việt + signature vào Outlook Windows được dùng | Bảng và chữ đúng; ghi rõ client/version, paste mode và khác biệt. |
 | T10-06 | SEC | Preview/edit có script/handler/remote image | Không chạy JS/gọi remote resource; clipboard HTML sanitize. |
 
@@ -35,9 +35,9 @@
 |---|---|---|
 | T10-01 | PASS | Playwright dùng Clipboard API thật trên localhost: CFM và Email ghi đúng `text/html` + `text/plain`; subject được copy riêng bằng `writeText`; nội dung sửa mới nhất và tiếng Việt được giữ. Synthetic fixtures chỉ nằm trong PostgreSQL test container và được cleanup. |
 | T10-02 | PASS | Xóa hỗ trợ `ClipboardItem` trong browser context để đi qua `writeText` thật; test Chrome permission deny cho cả hai write paths xác nhận manual-selection fallback và thông báo rõ ràng. |
-| T10-03 | PASS | CFM template fixture có required `totalAmountManual` bị thiếu làm cả nút copy subject/body disabled; đổi booking detail sau generate làm preview CFM/Email stale và copy không còn khả dụng. |
-| T10-04 | PASS | Playwright xác nhận CFM layout không tràn ở 1366×768 và 390×844; Email preview đã sẵn sàng không tràn ở 390px. Cả hai nút Copy body đều nhận keyboard focus. |
+| T10-03 | PASS | CFM template fixture có required `totalAmountManual` bị thiếu làm cả nút copy subject/body disabled; đổi booking detail sau generate làm preview CFM/Email stale. Response Email được giữ lại trong test, sau khi đổi guest thì response cũ không khôi phục subject/body preview hoặc copy controls. |
+| T10-04 | PASS | Playwright xác nhận CFM layout không tràn ở 1366×768 và 390×844; Email preview đã sẵn sàng không tràn ở 390px. Dùng Tab thật từ preview body tới Copy subject rồi Copy body trên cả hai trang; property, language, date/variant scope hiển thị trên page heading. |
 | T10-05 | NOT RUN — BLOCKED | Chưa có phiên Windows/Outlook mục tiêu để paste và ghi version/client/mode. Runtime rows cho bốn mẫu mới cũng chưa được cấu hình qua gate SPEC-06 T06-07. Không tuyên bố Outlook production compatibility. |
 | T10-06 | PASS | Synthetic template chứa script, event handler và remote image được sanitizer phía server loại bỏ; markup do người dùng sửa được escape trong rich clipboard; browser không chạy script hoặc gửi request tới remote test URL. |
 
-Full suite/tool output and fixture cleanup evidence: [SPEC-10 execution evidence](../../docs/execution/SPEC-10-2026-12-02.md). Automated PASS không đóng gate T10-05 hoặc T06-07.
+Final review, full suite/tool output and fixture cleanup evidence: [SPEC-10 execution evidence](../../docs/execution/SPEC-10-2026-12-02.md). Automated PASS không đóng gate T10-05 hoặc T06-07.

@@ -450,6 +450,13 @@
       <p class="eyebrow">Reservation tools</p>
       <h1>Quick CFM</h1>
       <p class="page-description">Enter the booking details confirmed by the guest, then review the approved template and current catalog sources.</p>
+      {#if propertyId && locale}
+        <p class="page-description" role="status" aria-label="Current CFM scope" data-testid="cfm-scope">
+          {properties.find((entry) => entry.id === propertyId)?.name ?? "Selected property"}
+          {#if properties.find((entry) => entry.id === propertyId)?.code} · {properties.find((entry) => entry.id === propertyId)?.code}{/if}
+          · {locale === "en" ? "English" : "Tiếng Việt"} · {variant || "Variant not selected"} · {asOf || "Date not selected"}
+        </p>
+      {/if}
     </div>
   </div>
 

@@ -357,6 +357,13 @@ h1 {
   max-width: 270px;
 }
 
+.workspace-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+
 .app-footer {
   display: flex;
   min-height: 54px;

@@ -128,6 +128,8 @@ test("T06-01/T06-02/T06-03/T06-04/T06-06: protected Templates UI, admin setup, s
   await logIn(page, "user");
   await page.goto("/admin/users");
   await expect(page).toHaveURL("/");
-  await expect(page.getByRole("heading", { name: "Email and CFM workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Workspace", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open Email composer" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open Quick CFM" })).toBeVisible();
   await logOut(page);
 });

@@ -221,8 +221,15 @@ test("T10-06: edited markup is escaped in copied HTML and causes no remote reque
 test("T10-04: CFM copy controls stay keyboard accessible and fit a 390px viewport", async ({ page }) => {
   await generateClipboardPreview(page, "Synthetic Mobile Guest");
   await page.setViewportSize({ width: 1366, height: 768 });
+  await expect(page.getByTestId("cfm-scope")).toContainText("Synthetic");
+  await expect(page.getByTestId("cfm-scope")).toContainText("English");
+  await expect(page.getByTestId("cfm-scope")).toContainText("RESORT");
+  const previewBody = page.getByLabel("Preview body");
   const bodyCopy = page.getByRole("button", { name: "Copy body to Outlook" });
-  await bodyCopy.focus();
+  await previewBody.focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Copy subject" })).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(bodyCopy).toBeFocused();
   const desktopDimensions = await page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth }));
   expect(desktopDimensions.document).toBeLessThanOrEqual(desktopDimensions.viewport);

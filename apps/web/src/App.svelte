@@ -35,6 +35,7 @@
   const isTemplatesPage = initialPath === "/templates";
   const isEmailPage = initialPath === "/email";
   const isCfmPage = initialPath === "/cfm";
+  const isSettingsPage = initialPath === "/settings";
   let theme = $state<Theme>("light");
   let sessionState = $state<SessionState>("loading");
   let currentUser = $state<CurrentUser | null>(null);
@@ -288,7 +289,7 @@
 </script>
 
 <svelte:head>
-  <title>{isLoginPage ? "Sign in · BRT" : isAdminPage ? "User management · BRT" : isKnowledgeBasePage ? "Knowledge Base · BRT" : isCatalogPage ? "Catalog · BRT" : isTemplatesPage ? "Templates · BRT" : isEmailPage ? "Email composer · BRT" : isCfmPage ? "Quick CFM · BRT" : "BRT · Workspace"}</title>
+  <title>{isLoginPage ? "Sign in · BRT" : isAdminPage ? "User management · BRT" : isKnowledgeBasePage ? "Knowledge Base · BRT" : isCatalogPage ? "Catalog · BRT" : isTemplatesPage ? "Templates · BRT" : isEmailPage ? "Email composer · BRT" : isCfmPage ? "Quick CFM · BRT" : isSettingsPage ? "Settings · BRT" : "BRT · Workspace"}</title>
   <meta name="description" content="Secure internal workspace for approved reservation correspondence." />
 </svelte:head>
 
@@ -357,7 +358,7 @@
         <span class="brand-name">BRT</span>
       </a>
       <nav class="primary-nav" aria-label="Primary navigation">
-        <a class="nav-link" class:is-current={!isAdminPage && !isKnowledgeBasePage && !isCatalogPage && !isTemplatesPage && !isEmailPage && !isCfmPage} href="/" aria-current={!isAdminPage && !isKnowledgeBasePage && !isCatalogPage && !isTemplatesPage && !isEmailPage && !isCfmPage ? "page" : undefined}>
+        <a class="nav-link" class:is-current={!isAdminPage && !isKnowledgeBasePage && !isCatalogPage && !isTemplatesPage && !isEmailPage && !isCfmPage && !isSettingsPage} href="/" aria-current={!isAdminPage && !isKnowledgeBasePage && !isCatalogPage && !isTemplatesPage && !isEmailPage && !isCfmPage && !isSettingsPage ? "page" : undefined}>
           <Mail size={16} aria-hidden="true" /><span>Workspace</span>
         </a>
         <a class="nav-link" class:is-current={isKnowledgeBasePage} href="/knowledge-base" aria-current={isKnowledgeBasePage ? "page" : undefined}>
@@ -476,12 +477,28 @@
       <EmailComposer />
     {:else if isCfmPage}
       <QuickCfm />
+    {:else if isSettingsPage}
+      <main id="workspace" class="main-content">
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">Workspace configuration</p>
+            <h1>Settings</h1>
+            <p class="page-description">No workspace settings are configured on this page yet.</p>
+          </div>
+        </div>
+        <section class="panel panel-empty-state" role="status" aria-label="Settings unavailable">
+          <span class="empty-state-icon" aria-hidden="true"><FileText size={20} strokeWidth={1.7} /></span>
+          <h2>Settings are not configured</h2>
+          <p>Property and operational settings will be available in a later implementation phase.</p>
+          <a class="button button-secondary" href="/">Return to workspace</a>
+        </section>
+      </main>
     {:else}
       <main id="workspace" class="main-content">
         <div class="page-heading">
           <div>
             <p class="eyebrow">Reservation tools</p>
-            <h1>Email and CFM workspace</h1>
+            <h1>Workspace</h1>
             <p class="page-description">Prepare correspondence with approved details, then review it before copying to Outlook.</p>
           </div>
         </div>
@@ -496,8 +513,12 @@
             </div>
             <div class="panel-empty-state" role="status">
               <span class="empty-state-icon" aria-hidden="true"><Mail size={20} strokeWidth={1.7} /></span>
-              <h3>Drafting tools are not available yet</h3>
-              <p>Email and CFM forms will be added in their approved implementation phases.</p>
+              <h3>Choose a workflow</h3>
+              <p>Start an Email draft or prepare a Quick CFM with the approved details for its property.</p>
+              <div class="workspace-shortcuts">
+                <a class="button button-primary" href="/email">Open Email composer <ArrowRight size={15} aria-hidden="true" /></a>
+                <a class="button button-secondary" href="/cfm">Open Quick CFM <ArrowRight size={15} aria-hidden="true" /></a>
+              </div>
             </div>
           </section>
           <section class="panel preview-panel" aria-labelledby="preview-heading">
@@ -511,7 +532,7 @@
               <div class="preview-empty-state">
                 <span class="empty-state-icon" aria-hidden="true"><FileText size={20} strokeWidth={1.7} /></span>
                 <h3>No draft to preview</h3>
-                <p>A correspondence preview will appear here when that workflow is available.</p>
+                <p>Select a workflow to review its property, language, approved sources and preview.</p>
               </div>
             </div>
           </section>
