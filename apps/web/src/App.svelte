@@ -2,6 +2,7 @@
   import {
     ArrowRight,
     BookOpen,
+    ChevronDown,
     FileText,
     KeyRound,
     LogOut,
@@ -10,6 +11,7 @@
     Shield,
     Sun,
     Tags,
+    Settings as SettingsIcon,
     UserPlus,
     Users,
   } from "@lucide/svelte";
@@ -37,6 +39,7 @@
   const isEmailPage = initialPath === "/email";
   const isCfmPage = initialPath === "/cfm";
   const isSettingsPage = initialPath === "/settings";
+  const isManagementPage = isKnowledgeBasePage || isCatalogPage || isTemplatesPage || isAdminPage;
   let theme = $state<Theme>("light");
   let sessionState = $state<SessionState>("loading");
   let currentUser = $state<CurrentUser | null>(null);
@@ -362,30 +365,48 @@
         <a class="nav-link" class:is-current={!isAdminPage && !isKnowledgeBasePage && !isCatalogPage && !isTemplatesPage && !isEmailPage && !isCfmPage && !isSettingsPage} href="/" aria-current={!isAdminPage && !isKnowledgeBasePage && !isCatalogPage && !isTemplatesPage && !isEmailPage && !isCfmPage && !isSettingsPage ? "page" : undefined}>
           <Mail size={16} aria-hidden="true" /><span>Workspace</span>
         </a>
-        <a class="nav-link" class:is-current={isKnowledgeBasePage} href="/knowledge-base" aria-current={isKnowledgeBasePage ? "page" : undefined}>
-          <BookOpen size={16} aria-hidden="true" /><span>Knowledge Base</span>
-        </a>
-        <a class="nav-link" class:is-current={isCatalogPage} href="/catalog" aria-current={isCatalogPage ? "page" : undefined}>
-          <Tags size={16} aria-hidden="true" /><span>Catalog</span>
-        </a>
-        <a class="nav-link" class:is-current={isTemplatesPage} href="/templates" aria-current={isTemplatesPage ? "page" : undefined}>
-          <FileText size={16} aria-hidden="true" /><span>Templates</span>
-        </a>
         <a class="nav-link" class:is-current={isEmailPage} href="/email" aria-current={isEmailPage ? "page" : undefined}>
           <Mail size={16} aria-hidden="true" /><span>Email composer</span>
         </a>
         <a class="nav-link" class:is-current={isCfmPage} href="/cfm" aria-current={isCfmPage ? "page" : undefined}>
           <FileText size={16} aria-hidden="true" /><span>Quick CFM</span>
         </a>
-        {#if currentUser.role === "admin"}
-          <a class="nav-link" class:is-current={isAdminPage} href="/admin/users" aria-current={isAdminPage ? "page" : undefined}>
-            <Users size={16} aria-hidden="true" /><span>User management</span>
-          </a>
+        {#if currentUser.role === "editor" || currentUser.role === "admin"}
+          <details class="manage-nav" open={isManagementPage}>
+            <summary class="nav-link" class:is-current={isManagementPage} aria-label="Manage approved content, property setup and access">
+              <BookOpen size={16} aria-hidden="true" /><span>Manage</span><ChevronDown class="manage-nav-chevron" size={14} aria-hidden="true" />
+            </summary>
+            <div class="manage-menu" aria-label="Management and approved setup">
+              <p class="manage-menu-heading">Property & approved content</p>
+              <a class="manage-menu-link" href="/knowledge-base" aria-current={isKnowledgeBasePage ? "page" : undefined}>
+                <BookOpen size={16} aria-hidden="true" />
+                <span><strong>Knowledge Base</strong><small>Guest policies and approved content</small></span>
+              </a>
+              <a class="manage-menu-link" href="/catalog" aria-current={isCatalogPage ? "page" : undefined}>
+                <Tags size={16} aria-hidden="true" />
+                <span><strong>Catalog</strong><small>Properties, rooms, services and rates</small></span>
+              </a>
+              <a class="manage-menu-link" href="/templates" aria-current={isTemplatesPage ? "page" : undefined}>
+                <FileText size={16} aria-hidden="true" />
+                <span><strong>Templates</strong><small>Approved email and CFM forms</small></span>
+              </a>
+              {#if currentUser.role === "admin"}
+                <p class="manage-menu-heading manage-menu-heading-separated">User access</p>
+                <a class="manage-menu-link" href="/admin/users" aria-current={isAdminPage ? "page" : undefined}>
+                  <Users size={16} aria-hidden="true" />
+                  <span><strong>User management</strong><small>Accounts, roles and sign-in access</small></span>
+                </a>
+              {/if}
+            </div>
+          </details>
         {/if}
       </nav>
       <div class="topbar-actions">
-        <span class="workspace-label">{currentUser.displayName} · {currentUser.role}</span>
+        <span class="workspace-label">{currentUser.displayName}</span>
         <span class="topbar-divider" aria-hidden="true"></span>
+        <a class="settings-shortcut" class:is-current={isSettingsPage} href="/settings" aria-label="Settings" title="Settings" aria-current={isSettingsPage ? "page" : undefined}>
+          <SettingsIcon size={16} aria-hidden="true" /><span>Settings</span>
+        </a>
         <button
           class="theme-toggle"
           type="button"
@@ -481,49 +502,32 @@
     {:else if isSettingsPage}
       <Settings role={currentUser.role} userId={currentUser.id} />
     {:else}
-      <main id="workspace" class="main-content">
+      <main id="workspace" class="main-content client-home">
         <div class="page-heading">
           <div>
-            <p class="eyebrow">Reservation tools</p>
-            <h1>Workspace</h1>
-            <p class="page-description">Prepare correspondence with approved details, then review it before copying to Outlook.</p>
+            <p class="eyebrow">Staff reservation workspace</p>
+            <h1>Prepare a guest response</h1>
+            <p class="page-description">Choose the correspondence you need. Review the booking and approved property details before copying it to Outlook.</p>
           </div>
         </div>
         {#if logoutError}<p class="form-error" role="alert">{logoutError}</p>{/if}
-        <div class="workbench" role="group" aria-label="Draft and preview workspace">
-          <section class="panel draft-panel" aria-labelledby="draft-heading">
-            <div class="panel-heading">
-              <div class="panel-title-group">
-                <span class="panel-icon" aria-hidden="true"><FileText size={17} strokeWidth={1.8} /></span>
-                <div><h2 id="draft-heading">Draft details</h2><p>Choose a correspondence workflow to begin.</p></div>
-              </div>
-            </div>
-            <div class="panel-empty-state" role="status">
-              <span class="empty-state-icon" aria-hidden="true"><Mail size={20} strokeWidth={1.7} /></span>
-              <h3>Choose a workflow</h3>
-              <p>Start an Email draft or prepare a Quick CFM with the approved details for its property.</p>
-              <div class="workspace-shortcuts">
-                <a class="button button-primary" href="/email">Open Email composer <ArrowRight size={15} aria-hidden="true" /></a>
-                <a class="button button-secondary" href="/cfm">Open Quick CFM <ArrowRight size={15} aria-hidden="true" /></a>
-              </div>
-            </div>
-          </section>
-          <section class="panel preview-panel" aria-labelledby="preview-heading">
-            <div class="panel-heading">
-              <div class="panel-title-group">
-                <span class="panel-icon" aria-hidden="true"><Mail size={17} strokeWidth={1.8} /></span>
-                <div><h2 id="preview-heading">Email preview</h2><p>Review the draft before copying it to Outlook.</p></div>
-              </div>
-            </div>
-            <div class="preview-canvas" role="status" aria-live="polite">
-              <div class="preview-empty-state">
-                <span class="empty-state-icon" aria-hidden="true"><FileText size={20} strokeWidth={1.7} /></span>
-                <h3>No draft to preview</h3>
-                <p>Select a workflow to review its property, language, approved sources and preview.</p>
-              </div>
-            </div>
-          </section>
-        </div>
+        <section class="client-home-intro" aria-label="How to use the workspace">
+          <span class="client-home-intro-icon" aria-hidden="true"><Mail size={18} /></span>
+          <div><h2>Work on one booking at a time</h2><p>BRT prepares correspondence for staff. It does not create reservations or keep guest booking history.</p></div>
+        </section>
+        <section class="client-workflow-grid" aria-label="Start a correspondence workflow">
+          <a class="client-workflow-card" href="/email">
+            <span class="client-workflow-icon" aria-hidden="true"><Mail size={20} /></span>
+            <span class="client-workflow-copy"><span class="eyebrow">EMAIL</span><strong>Compose an email</strong><span>Prepare a guest reply using approved content and the booking details you provide.</span></span>
+            <span class="client-workflow-action">Start email <ArrowRight size={16} aria-hidden="true" /></span>
+          </a>
+          <a class="client-workflow-card" href="/cfm">
+            <span class="client-workflow-icon" aria-hidden="true"><FileText size={20} /></span>
+            <span class="client-workflow-copy"><span class="eyebrow">CONFIRMATION</span><strong>Prepare a Quick CFM</strong><span>Review parsed booking details and create an approved confirmation letter.</span></span>
+            <span class="client-workflow-action">Start CFM <ArrowRight size={16} aria-hidden="true" /></span>
+          </a>
+        </section>
+        <p class="client-home-note">Only configured and approved property information is available. Missing setup is shown before a draft can be prepared.</p>
       </main>
     {/if}
     <footer class="app-footer"><span>BRT</span><span>Internal correspondence workspace</span></footer>

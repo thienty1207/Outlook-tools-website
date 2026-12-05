@@ -152,6 +152,112 @@ a:focus-visible {
   content: "";
 }
 
+.manage-nav {
+  position: relative;
+  display: flex;
+  height: 58px;
+  align-items: stretch;
+}
+
+.manage-nav > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.manage-nav > summary::-webkit-details-marker {
+  display: none;
+}
+
+.manage-nav-chevron {
+  transition: transform 120ms ease;
+}
+
+.manage-nav[open] .manage-nav-chevron {
+  transform: rotate(180deg);
+}
+
+.manage-menu {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% - 1px);
+  left: 0;
+  width: 294px;
+  padding: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-panel);
+}
+
+.manage-menu-heading {
+  margin: 5px 9px 6px;
+  color: var(--color-text-subtle);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.manage-menu-heading-separated {
+  margin-top: 10px;
+  padding-top: 11px;
+  border-top: 1px solid var(--color-border);
+}
+
+.manage-menu-link {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px;
+  border-radius: 6px;
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+.manage-menu-link:hover,
+.manage-menu-link[aria-current="page"] {
+  background: var(--color-surface-muted);
+  color: var(--color-primary);
+}
+
+.manage-menu-link > span {
+  display: grid;
+  gap: 3px;
+}
+
+.manage-menu-link strong {
+  color: var(--color-text);
+  font-size: 12px;
+  font-weight: 620;
+}
+
+.manage-menu-link small {
+  color: var(--color-text-muted);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.settings-shortcut {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.settings-shortcut:hover,
+.settings-shortcut.is-current {
+  border-color: var(--color-border);
+  background: var(--color-surface-muted);
+  color: var(--color-primary);
+}
+
 .topbar-actions {
   display: flex;
   align-items: center;
@@ -362,6 +468,133 @@ h1 {
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 18px;
+}
+
+.client-home .page-heading {
+  margin-bottom: 28px;
+}
+
+.client-home-intro {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  padding: 17px 19px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface-raised);
+}
+
+.client-home-intro-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface-muted);
+  color: var(--color-primary);
+}
+
+.client-home-intro h2 {
+  margin: 1px 0 4px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.client-home-intro p {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.client-workflow-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.client-workflow-card {
+  display: flex;
+  min-height: 218px;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 22px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-panel);
+  color: var(--color-text);
+  text-decoration: none;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.client-workflow-card:hover {
+  border-color: color-mix(in srgb, var(--color-primary) 42%, var(--color-border));
+  background: var(--color-surface);
+}
+
+.client-workflow-card:focus-visible,
+.settings-shortcut:focus-visible,
+.manage-menu-link:focus-visible,
+.manage-nav > summary:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+.client-workflow-icon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  background: var(--color-surface-muted);
+  color: var(--color-primary);
+}
+
+.client-workflow-copy {
+  display: grid;
+  gap: 7px;
+  margin-top: 17px;
+}
+
+.client-workflow-copy .eyebrow {
+  margin: 0;
+  font-size: 9px;
+}
+
+.client-workflow-copy strong {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.client-workflow-copy > span:last-child {
+  max-width: 46ch;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.client-workflow-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: auto;
+  padding-top: 20px;
+  color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.client-home-note {
+  margin: 16px 0 0;
+  color: var(--color-text-subtle);
+  font-size: 11px;
+  line-height: 1.5;
 }
 
 .app-footer {
@@ -3226,5 +3459,63 @@ h1 {
   .settings-audit-body {
     padding-right: 15px;
     padding-left: 15px;
+  }
+}
+
+@media (max-width: 620px) {
+  .manage-nav {
+    height: 44px;
+    flex: 0 0 auto;
+  }
+
+  .manage-nav > summary.nav-link {
+    height: 44px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+
+  .manage-menu {
+    position: fixed;
+    top: 101px;
+    right: 12px;
+    left: 12px;
+    width: auto;
+    max-height: calc(100vh - 116px);
+    overflow-y: auto;
+  }
+
+  .settings-shortcut {
+    width: 32px;
+    min-height: 32px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .settings-shortcut span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  .client-home .page-heading {
+    margin-bottom: 20px;
+  }
+
+  .client-home-intro {
+    padding: 14px;
+  }
+
+  .client-workflow-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    margin-top: 12px;
+  }
+
+  .client-workflow-card {
+    min-height: 190px;
+    padding: 18px;
   }
 }

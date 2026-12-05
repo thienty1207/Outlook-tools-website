@@ -13,6 +13,11 @@ import {
   resolveBookingServiceToken,
   resolveBookingServiceTokens,
 } from "../../packages/domain/src/booking-parser";
+import {
+  syntheticBookingRooms,
+  syntheticBookingSamples,
+  syntheticBookingServices,
+} from "../fixtures/spec08-booking-samples";
 
 describe("SPEC-08 booking parser contracts", () => {
   test("T08-07: request accepts one bounded line and rejects empty, oversized, or unknown fields", () => {
@@ -229,6 +234,32 @@ describe("SPEC-08 booking parser contracts", () => {
       issues: [],
     });
     expect("confirmationNo" in parsed.parsed).toBe(false);
+  });
+
+  test("parses ten isolated synthetic booking samples and keeps rates, totals, and codes separate", () => {
+    expect(syntheticBookingSamples).toHaveLength(10);
+    const results = syntheticBookingSamples.map((sample) =>
+      parseBookingLine(sample.line, syntheticBookingRooms, syntheticBookingServices, sample.locale),
+    );
+
+    expect(new Set(results.map((result) => result.parsed.bookingCode)).size).toBe(10);
+    for (const [index, sample] of syntheticBookingSamples.entries()) {
+      expect(results[index]).toMatchObject({
+        readyForReview: true,
+        parsed: {
+          bookingCode: sample.bookingCode,
+          guestName: sample.guestName,
+          nights: sample.nights,
+          roomCode: sample.roomCode,
+          roomCount: sample.roomCount,
+          roomRateVnd: sample.roomRateVnd,
+          totalAmountManual: sample.totalAmountManual,
+        },
+        issues: [],
+      });
+      expect(results[index]!.parsed.services.map(({ code }) => code)).toEqual(sample.serviceCodes);
+      expect("confirmationNo" in results[index]!.parsed).toBe(false);
+    }
   });
 
   test("T08-01/T08-07: returns partial results, flags missing or unknown fields, and never echoes guest content in issues", () => {

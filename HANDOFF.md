@@ -17,6 +17,14 @@ This report is the handoff entry point for continuing BRT on another machine or 
 - Production has no fabricated business data, business seed rows, demo accounts, guessed rates/policies/templates, or fallback business content. New production databases remain empty; missing approved data yields empty/unconfigured states.
 - Synthetic fixtures and test accounts are allowed only in isolated test environments using real PostgreSQL. Never use real customer or sensitive data as fixtures. Test records must be cleaned after runs and must not enter production migrations, UI, images, or releases.
 
+## Client-first workspace update — 2026-12-05
+
+- The authenticated home page is now a staff-first correspondence workspace with two clear actions: Email and Quick CFM. The primary navigation shows Workspace, Email, and Quick CFM; editor/admin roles get a grouped Manage menu for Knowledge Base, Catalog, Templates, and (admin only) User management. Settings stays available from the account bar. Existing API authorization and the 42-function scope are unchanged.
+- BRT still does not manage reservations or store booking history. Production shows no booking samples; it remains empty/unconfigured until approved business content is entered.
+- Ten `TEST-BOOKING-*` synthetic lines live only in `tests/fixtures/spec08-booking-samples.ts` and are exercised by `tests/unit/booking-parser.test.ts`. They use fields from SPEC-08 and BRT's labelled line format; they were not copied from the private Word templates and do not establish Reservation shorthand/delimiter compatibility. SPEC-08 remains PARTIAL.
+- Evidence on 2026-12-05: booking parser unit suite **18 passed, 0 failed**; `bun run typecheck` passed with 0 Svelte errors/warnings; `bun run lint`, `bun run build`, and `git diff --check` passed. The local role=user workspace was opened after sign-in. Its isolated PostgreSQL 16 tmpfs database had **0 business records**. This is targeted evidence, not a full regression run.
+- A temporary role=user preview account exists only in the disposable `brt-client-review-db` container. It is not in Git or production. The supplied `ty@123` identifier was not a valid email and `123` was below the password minimum, so the local preview uses a synthetic login; the credential is in the task chat, never add it to project files. Stop the local dev process and container after review; `--rm` plus tmpfs removes its database.
+
 ## Current SPEC status
 
 - **SPEC-08 — PARTIAL.** Automated parser tests pass for BRT's labelled `|` format. Reservation shorthand and its delimiter have not been validated. SPEC-11 alias transfer does not verify Reservation input compatibility; real booking operation/release checks remain deferred.
