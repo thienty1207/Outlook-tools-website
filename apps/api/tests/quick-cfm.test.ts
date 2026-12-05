@@ -70,9 +70,9 @@ describe("SPEC-09 CFM generation route", () => {
     expect(response.status).toBe(200);
     const result = await response.json() as Record<string, unknown>;
     expect(result.ready).toBe(true);
-    expect(result.html).toContain("7654321");
-    expect(result.html).toContain("120000 VND / PER_PERSON · quantity 2");
-    expect(result.html).not.toContain("240000");
+    expect(result.html).toContain("7,654,321");
+    expect(result.html).toContain("120,000 VND / PER_PERSON · quantity 2");
+    expect(result.html).not.toContain("240,000");
     expect(result.revisions).toMatchObject({ template: { id: templateId, revision: 4 }, services: [{ code: "BREAKFAST", id: rateId, revision: 3 }] });
     expect(audit).toEqual([[templateId, 4, "synthetic-user"]]);
   });

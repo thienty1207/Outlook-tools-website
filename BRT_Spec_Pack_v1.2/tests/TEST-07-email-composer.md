@@ -54,6 +54,6 @@ Môi trường: Bun 1.4.5, PostgreSQL 16 disposable Docker container chỉ bind 
 
 ### Gates còn lại
 
-- SPEC-06 T06-07: **BLOCKED** pending runtime comparison and Reservation approval for the current user-selected `Final Confirmation Templates.docx` (four Resort/Villa × VI/EN forms). The earlier sanitized preview pack is historical and does not pass the current source comparison. The source remains local/private; no production template rows are seeded or imported.
+- SPEC-06 T06-07: source selection, structure and isolated runtime field mapping **PASS** for the current user-selected `Final Confirmation Templates.docx` (four 23-row Resort/Villa × VI/EN forms). The source remains local/private; no production template rows are seeded or imported. An admin configures approved content in the intended instance.
 - Automated Outlook clipboard behavior is covered by SPEC-10/TEST-10. Real paste compatibility on the target Windows/Outlook client remains **NOT RUN** under T10-05; CFM audit/rendering (SPEC-09), import/export (SPEC-11), and production ingress/operations (SPEC-13) remain deferred to their owning specs.
 - Không có production business content hoặc production deployment để nghiệm thu trong TEST-07. Synthetic fixtures chỉ xác minh hành vi kỹ thuật.

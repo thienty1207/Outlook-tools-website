@@ -98,7 +98,7 @@ async function validateSeparateApplicationRole(
   ) {
     throw new Error("Application and migration roles must target the same PostgreSQL database.");
   }
-  if (migrationUrl.username === applicationUrl.username) {
+  if (decodeURIComponent(migrationUrl.username) === decodeURIComponent(applicationUrl.username)) {
     throw new Error("Application and migration credentials must use separate PostgreSQL roles.");
   }
 
@@ -129,6 +129,58 @@ async function validateSeparateApplicationRole(
   }
 }
 
+function quoteIdentifier(value: string): string {
+  if (!value) throw new Error("Database role names must not be empty.");
+  return `"${value.replaceAll('"', '""')}"`;
+}
+
+export async function grantApplicationDatabasePrivileges(
+  migrationConnectionString: string,
+  applicationConnectionString: string,
+): Promise<void> {
+  let migrationUrl: URL;
+  let applicationUrl: URL;
+  try {
+    migrationUrl = new URL(migrationConnectionString);
+    applicationUrl = new URL(applicationConnectionString);
+  } catch {
+    throw new Error("Both database connection URLs must be valid PostgreSQL URLs.");
+  }
+  if (
+    (migrationUrl.protocol !== "postgres:" && migrationUrl.protocol !== "postgresql:") ||
+    (applicationUrl.protocol !== "postgres:" && applicationUrl.protocol !== "postgresql:") ||
+    migrationUrl.hostname !== applicationUrl.hostname ||
+    migrationUrl.port !== applicationUrl.port ||
+    migrationUrl.pathname !== applicationUrl.pathname ||
+    decodeURIComponent(migrationUrl.username) === decodeURIComponent(applicationUrl.username)
+  ) {
+    throw new Error("Application and migration roles must target the same PostgreSQL database and use separate accounts.");
+  }
+
+  const applicationRole = quoteIdentifier(decodeURIComponent(applicationUrl.username));
+  // New application tables need a deliberate least-privilege entry here.
+  const grants: Array<{ privileges: string; tables: string[] }> = [
+    { privileges: "SELECT, INSERT, UPDATE", tables: ["user"] },
+    { privileges: "SELECT, INSERT, UPDATE, DELETE", tables: ["session", "account", "verification", "auth_login_limits"] },
+    { privileges: "SELECT, INSERT, DELETE", tables: ["email_favorites", "email_favorite_topics"] },
+    { privileges: "SELECT, INSERT", tables: ["properties", "knowledge_topics", "audit_events", "settings_import_batches"] },
+    { privileges: "SELECT, INSERT, UPDATE", tables: ["content_revisions", "service_codes", "room_types", "service_rate_revisions", "templates", "payment_profiles", "signatures"] },
+    { privileges: "SELECT, INSERT, UPDATE, DELETE", tables: ["content_revision_aliases", "aliases"] },
+  ];
+  const client = new SQL(migrationConnectionString);
+  try {
+    await client.unsafe(`GRANT USAGE ON SCHEMA public TO ${applicationRole}`);
+    // Remove table-level DELETE grants from older runtime grant lists as well as fresh installs.
+    await client.unsafe(`REVOKE DELETE ON TABLE public."user", public.signatures FROM ${applicationRole}`);
+    for (const grant of grants) {
+      const tables = grant.tables.map((table) => `public.${quoteIdentifier(table)}`).join(", ");
+      await client.unsafe(`GRANT ${grant.privileges} ON TABLE ${tables} TO ${applicationRole}`);
+    }
+  } finally {
+    await client.close();
+  }
+}
+
 async function main(): Promise<void> {
   const migrationConnectionString = Bun.env.MIGRATION_DATABASE_URL;
   const applicationConnectionString = Bun.env.DATABASE_URL;
@@ -141,6 +193,7 @@ async function main(): Promise<void> {
   try {
     await validateSeparateApplicationRole(migrationConnectionString, applicationConnectionString);
     await migrateDatabase(migrationConnectionString);
+    await grantApplicationDatabasePrivileges(migrationConnectionString, applicationConnectionString);
     console.log("Database migrations are up to date.");
   } catch (error) {
     const message = error instanceof Error

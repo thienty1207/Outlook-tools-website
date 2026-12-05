@@ -22,6 +22,7 @@ let database: ReturnType<typeof createDatabase> | undefined;
 let app: ReturnType<typeof createApp> | undefined;
 let propertyId: string | undefined;
 let secondPropertyId: string | undefined;
+let roomTypeId: string | undefined;
 let serviceCodeId: string | undefined;
 let stayBoundaryServiceId: string | undefined;
 const cookies: Partial<Record<keyof typeof users, string>> = {};
@@ -79,7 +80,7 @@ describe.skipIf(!isolated)("TEST-06 templates on isolated PostgreSQL", () => {
       GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public."user", public.session, public.account, public.verification, public.auth_login_limits TO ${role(appUrl)};
       GRANT SELECT, INSERT, UPDATE ON TABLE public.properties, public.room_types, public.service_codes, public.content_revisions, public.service_rate_revisions, public.templates, public.payment_profiles TO ${role(appUrl)};
       GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.aliases, public.signatures TO ${role(appUrl)};
-      GRANT SELECT ON TABLE public.knowledge_topics TO ${role(appUrl)};
+      GRANT SELECT ON TABLE public.knowledge_topics, public.content_revision_aliases TO ${role(appUrl)};
       GRANT SELECT, INSERT ON TABLE public.audit_events TO ${role(appUrl)};
     `);
     database = createDatabase(isolatedApp);
@@ -109,6 +110,11 @@ describe.skipIf(!isolated)("TEST-06 templates on isolated PostgreSQL", () => {
       INSERT INTO properties (id, code, name) VALUES
         (${propertyId}::uuid, ${`TEMPLATE-${suffix}`}, 'Synthetic TEST-06 property'),
         (${secondPropertyId}::uuid, ${`TEMPLATE-OTHER-${suffix}`}, 'Synthetic second property')
+    `;
+    roomTypeId = crypto.randomUUID();
+    await fixtureWriter`
+      INSERT INTO room_types (id, property_id, code, display_name_vi, display_name_en)
+      VALUES (${roomTypeId}::uuid, ${propertyId}::uuid, ${`ROOM-${suffix}`.toUpperCase()}, 'Synthetic Deluxe VI', 'Synthetic Deluxe EN')
     `;
     serviceCodeId = crypto.randomUUID();
     await fixtureWriter`
@@ -246,7 +252,7 @@ describe.skipIf(!isolated)("TEST-06 templates on isolated PostgreSQL", () => {
     expect(result.html).not.toContain("<script");
     expect(result.html).toContain("&lt;img");
     expect(result.text).toContain("Synthetic guest");
-    expect(result.text).toContain("Synthetic service EN — 80000 VND / PER_STAY · quantity 2");
+    expect(result.text).toContain("Synthetic service EN — 80,000 VND / PER_STAY · quantity 2");
     expect(result.text).not.toContain("160000");
     const persisted = await fixtureWriter`SELECT count(*)::int AS count FROM templates` as Array<{ count: number }>;
     const auditLeak = await fixtureWriter`SELECT count(*)::int AS count FROM audit_events WHERE entity_id = ${templateId} AND reason LIKE '%Synthetic guest%'` as Array<{ count: number }>;
@@ -376,10 +382,10 @@ describe.skipIf(!isolated)("TEST-06 templates on isolated PostgreSQL", () => {
     expect(rendered.status).toBe(200);
     const renderedResult = await rendered.json() as { text: string; ready: boolean };
     expect(renderedResult.ready).toBe(true);
-    expect(renderedResult.text).toContain("120000");
+    expect(renderedResult.text).toContain("120,000");
     expect(renderedResult.text).toContain("Synthetic test institution");
     expect(renderedResult.text).not.toContain("Different synthetic institution");
-    expect(renderedResult.text).not.toContain("160000");
+    expect(renderedResult.text).not.toContain("160,000");
 
     const retireWithoutReason = await app.request(`/api/admin/payment-profiles/${firstItem.id}/retire`, {
       method: "POST", headers: requestHeaders("admin", true), body: "{}",
@@ -401,18 +407,100 @@ describe.skipIf(!isolated)("TEST-06 templates on isolated PostgreSQL", () => {
     expect(storedAudit.flatMap((event) => event.changed_fields).includes("details")).toBe(true);
   });
 
-  test("T06-01: each CFM Resort/Villa and VI/EN selection is exact with no property or variant fallback", async () => {
-    if (!app || !propertyId || !secondPropertyId) throw new Error("TEST-06 setup is missing.");
+  test("T06-01/T06-07: render all four exact CFM selections with synthetic runtime data and no fallback", async () => {
+    if (!app || !propertyId || !secondPropertyId || !roomTypeId || !fixtureWriter || !serviceCodeId) throw new Error("TEST-06 setup is missing.");
+    const policyTopicKey = "synthetic-cancellation";
+    const topicId = crypto.randomUUID();
+    await fixtureWriter`INSERT INTO knowledge_topics (id, property_id, topic_key) VALUES (${topicId}::uuid, ${propertyId}::uuid, ${policyTopicKey})`;
+    for (const locale of ["vi", "en"] as const) {
+      const profile = await app.request("/api/admin/payment-profiles", {
+        method: "POST", headers: requestHeaders("admin", true),
+        body: JSON.stringify({
+          propertyId, locale,
+          details: {
+            beneficiaryName: "Synthetic TEST-06 beneficiary",
+            accountNo: "TEST-ACCOUNT-06",
+            bankName: "Synthetic TEST-06 bank",
+          },
+          effectiveFrom: "2030-06-01",
+          reason: "Synthetic isolated T06-07 preview setup",
+        }),
+      });
+      if (profile.status !== 201) throw new Error(`Synthetic TEST-06 payment profile create failed (${profile.status}).`);
+      const profileId = (await profile.json() as { item: { id: string } }).item.id;
+      const profileApproval = await app.request(`/api/admin/payment-profiles/${profileId}/approve`, {
+        method: "POST", headers: requestHeaders("admin", true),
+        body: JSON.stringify({ reason: "Synthetic isolated T06-07 preview setup" }),
+      });
+      if (!profileApproval.ok) throw new Error(`Synthetic TEST-06 payment profile approval failed (${profileApproval.status}).`);
+
+      await fixtureWriter`
+        INSERT INTO content_revisions
+          (id, property_id, topic_key, locale, label, content_type, body, conditions, effective_from, status, revision, approved_by, approved_at)
+        VALUES
+          (${crypto.randomUUID()}::uuid, ${propertyId}::uuid, ${policyTopicKey}, ${locale}, 'Synthetic policy', 'POLICY', 'Synthetic cancellation text for isolated TEST-06 only', '{}'::jsonb, '2030-06-01', 'APPROVED', 1, ${users.admin}, now())
+      `;
+    }
+
     for (const variant of ["RESORT", "VILLA"] as const) {
       for (const locale of ["vi", "en"] as const) {
         const marker = `Synthetic ${variant} ${locale}`;
+        const labels = locale === "en"
+          ? {
+              confirmation: "Confirmation No.", guest: "Guest’s Name", guests: "Number of Guests",
+              arrival: "Arrival date", departure: "Departure date", nights: "Room night(s)",
+              room: variant === "RESORT" ? "Room type" : "Villa type", request: "Special request",
+              rate: variant === "RESORT" ? "Room rate" : "Villa rate", total: "Total",
+              bank: "Bank account", policy: "Cancellation Policy", invoice: "VAT invoice",
+              pickup: "4 Pick-up", dropoff: variant === "RESORT" ? "4Drop- off" : "4Drop-off",
+            }
+          : {
+              confirmation: "Mã xác nhận", guest: "Tên khách", guests: "Số lượng khách",
+              arrival: "Ngày nhận phòng", departure: "Ngày trả phòng", nights: "Số đêm",
+              room: variant === "RESORT" ? "Loại phòng" : "Loại villa", request: "Yêu cầu đặt biệt",
+              rate: variant === "RESORT" ? "Giá phòng" : "Giá villa", total: "Tổng cộng",
+              bank: "Tài khoản ngân hàng", policy: "Chính sách hủy", invoice: "Thông tin xuất hóa đơn",
+              pickup: "4Chuyến đón", dropoff: "4Chuyến tiễn",
+            };
+        const guestCountTemplate = locale === "en"
+          ? "Adults: {{adultCount}} · Children under 12: {{childCountUnder12}}"
+          : "{{adultCount}} người lớn · {{childCountUnder12}} trẻ dưới 12 tuổi";
+        const bodyTemplate = `<table border="1" cellpadding="4" cellspacing="0" width="100%"><tbody>
+          <tr><th colspan="2" width="24%">${labels.confirmation}:</th><td colspan="4" width="76%">{{confirmationNo}}</td></tr>
+          <tr><th colspan="2" width="24%">${labels.guest}:</th><td colspan="4" width="76%">{{guestName}}</td></tr>
+          <tr><th colspan="2" width="24%">${labels.guests}:</th><td colspan="4" width="76%">${guestCountTemplate}</td></tr>
+          <tr><th colspan="2" width="24%">${labels.arrival}:</th><td colspan="2" width="51%">{{checkIn}}</td><th width="17%">${locale === "en" ? "Check-in time" : "Giờ nhận phòng"}:</th><td width="8%">15:00</td></tr>
+          <tr><th colspan="2" width="24%">${labels.departure}:</th><td colspan="2" width="51%">{{checkOut}}</td><th width="17%">${locale === "en" ? "Check-out time" : "Giờ trả phòng"}:</th><td width="8%">12:00</td></tr>
+          <tr><th colspan="2" width="24%">${labels.nights}:</th><td colspan="4" width="76%">{{nights}}</td></tr>
+          <tr><th colspan="2" width="24%">${labels.room}:</th><td colspan="4" width="76%">{{roomCount}} × {{roomLabel}}</td></tr>
+          <tr><th colspan="2" width="24%">${labels.request}:</th><td colspan="4" width="76%">{{specialRequest}}</td></tr>
+          <tr><th colspan="2" width="24%">${labels.rate}:</th><td colspan="4" width="76%">{{roomRateVnd}} VND/room/night<br>{{services}}</td></tr>
+          <tr><th colspan="2" width="24%">${labels.total}:</th><td colspan="4" width="76%">{{totalAmountManual}} VND</td></tr>
+          <tr><th colspan="2">${locale === "en" ? "Rate inclusion" : "Giá phòng bao gồm"}:</th><td colspan="4">Synthetic inclusion text for TEST-06</td></tr>
+          <tr><th colspan="2" rowspan="2">${locale === "en" ? "Payment method" : "Hình thức thanh toán"}:</th><td colspan="4">Synthetic total-payment instruction for TEST-06</td></tr>
+          <tr><td colspan="4">Synthetic incidental-charge instruction for TEST-06</td></tr>
+          <tr><th colspan="2" rowspan="4" width="24%">${labels.bank}:</th><th width="16%">Beneficiary Name</th><td colspan="3" width="60%">{{paymentBeneficiaryName}}</td></tr>
+          <tr><th width="16%">Account No.</th><td colspan="3" width="60%">{{paymentAccountNo}}</td></tr>
+          <tr><th width="16%">Bank name</th><td colspan="3" width="60%">{{paymentBankName}}</td></tr>
+          <tr><th width="16%">Details</th><td colspan="3" width="60%">{{confirmationNo}}</td></tr>
+          <tr><th colspan="2">${labels.policy}:</th><td colspan="4">{{bookingPolicy}}</td></tr>
+          <tr><th colspan="2">${locale === "en" ? "Miscellaneous" : "Thông tin khác"}:</th><td colspan="4">Synthetic miscellaneous terms for TEST-06</td></tr>
+          <tr><td colspan="6" width="100%">${locale === "en" ? "Transportation Service by fixed Shuttle Bus" : "Dịch vụ đón tiễn sân bay theo lịch trình Shuttle Bus cố định"}: Synthetic shuttle terms for TEST-06</td></tr>
+          <tr><th width="16%">${labels.pickup}:</th><td colspan="5" width="84%">Synthetic pickup terms for TEST-06</td></tr>
+          <tr><th width="16%">${labels.dropoff}:</th><td colspan="5" width="84%">Synthetic drop-off terms for TEST-06</td></tr>
+          <tr><th colspan="2">${labels.invoice}:</th><td colspan="4">{{invoiceInfo}}</td></tr>
+        </tbody></table>`;
         const created = await app.request("/api/admin/templates", {
           method: "POST", headers: requestHeaders("admin", true),
           body: JSON.stringify({
             propertyId, kind: "CFM", variant, locale,
             subjectTemplate: marker,
-            bodyTemplate: `<table><tbody><tr><td>${marker}</td><td>{{ guestName }}</td></tr></tbody></table>`,
-            requiredFields: ["guestName"],
+            bodyTemplate,
+            requiredFields: [
+              "confirmationNo", "guestName", "adultCount", "childCountUnder12", "checkIn", "checkOut", "nights", "roomLabel",
+              "roomCount", "roomRateVnd", "services", "paymentBeneficiaryName", "paymentAccountNo", "paymentBankName",
+              "specialRequest", "bookingPolicy", "invoiceInfo", "totalAmountManual",
+            ],
           }),
         });
         expect(created.status).toBe(201);
@@ -425,6 +513,53 @@ describe.skipIf(!isolated)("TEST-06 templates on isolated PostgreSQL", () => {
         const exactResult = await exact.json() as { configured: boolean; item: { subjectTemplate: string } | null };
         expect(exactResult.configured).toBe(true);
         expect(exactResult.item?.subjectTemplate).toBe(marker);
+
+        const rendered = await app.request("/api/templates/render", {
+          method: "POST", headers: requestHeaders("user", true),
+          body: JSON.stringify({
+            propertyId, kind: "CFM", variant, locale, asOf: "2030-06-01",
+            guestName: "Synthetic TEST-06 guest", confirmationNo: "TEST-CFM-001", adultCount: 2, childCountUnder12: 1,
+            specialRequest: "Synthetic TEST-06 request value",
+            checkIn: "2030-06-01", checkOut: "2030-06-04", roomTypeId, roomCount: 1,
+            roomRateVnd: "2345678", serviceItems: [{ serviceCodeId, quantity: 2 }],
+            policyTopicKeys: [policyTopicKey], invoiceInfo: "Synthetic invoice test value", totalAmountManual: "7654321",
+          }),
+        });
+        expect(rendered.status).toBe(200);
+        const preview = await rendered.json() as { html: string; text: string; ready: boolean; missingFields: string[]; revisions: { template: { revision: number }; paymentProfile: { revision: number } | null } };
+        expect(preview.ready).toBe(true);
+        expect(preview.missingFields).toEqual([]);
+        expect(preview.revisions.template.revision).toBe(1);
+        expect(preview.revisions.paymentProfile).not.toBeNull();
+        expect(preview.revisions.paymentProfile?.revision).toBeGreaterThan(0);
+        expect(preview.html).toMatch(/<table\b/);
+        expect(preview.html).toContain(`border="1" cellpadding="4" cellspacing="0" width="100%"`);
+        expect(preview.html).toContain(`colspan="2" rowspan="4"`);
+        expect(preview.html).toContain(`colspan="4"`);
+        expect(preview.html).toContain(`width="24%"`);
+        expect(preview.html.match(/<tr>/g)).toHaveLength(23);
+        expect(preview.text).toContain("Synthetic TEST-06 guest");
+        expect(preview.text).toContain("TEST-CFM-001");
+        expect(preview.text).toContain(locale === "en" ? "Adults: 2 · Children under 12: 1" : "2 người lớn · 1 trẻ dưới 12 tuổi");
+        expect(preview.text).toContain("Synthetic TEST-06 request value");
+        expect(preview.text).toContain("Beneficiary Name | Synthetic TEST-06 beneficiary");
+        expect(preview.text).toContain("Account No. | TEST-ACCOUNT-06");
+        expect(preview.text).toContain("Bank name | Synthetic TEST-06 bank");
+        expect(preview.text).toContain("Details | TEST-CFM-001");
+        expect(preview.text).toContain(locale === "en" ? "01st Jun 2030" : "01/06/2030");
+        expect(preview.text).toContain("2,345,678 VND/room/night");
+        expect(preview.text).toContain("7,654,321 VND");
+        expect(preview.text).toContain("80,000 VND / PER_STAY · quantity 2");
+        expect(preview.text).toContain("Synthetic cancellation text for isolated TEST-06 only");
+        expect(preview.text).not.toContain("160,000");
+
+        const outputDirectory = Bun.env.BRT_SPEC06_PREVIEW_DIR;
+        if (outputDirectory) {
+          if (outputDirectory !== "/tmp/brt-spec06-t06-07/previews") throw new Error("T06-07 synthetic previews may only be written to the dedicated /tmp directory.");
+          const safeHtml = `<!doctype html><html lang="${locale}"><meta charset="utf-8"><title>${marker}</title><style>body{font:11pt Arial,sans-serif;margin:24px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #777;padding:5px;text-align:left;vertical-align:top}th{white-space:nowrap}</style><body><h1>${marker} · synthetic preview</h1>${preview.html}</body></html>`;
+          await Bun.write(`${outputDirectory}/${variant}-${locale}.html`, safeHtml);
+          await Bun.write(`${outputDirectory}/${variant}-${locale}.txt`, preview.text);
+        }
       }
     }
     const wrongVariant = await app.request(`/api/templates?propertyId=${propertyId}&kind=CFM&variant=VILLA&locale=en`, { headers: requestHeaders("user") });

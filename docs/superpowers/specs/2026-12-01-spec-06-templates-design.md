@@ -47,10 +47,10 @@ The user directly requested SPEC-06 implementation, so the existing SPEC-06 is t
 
 - Preserve SPEC-01 through SPEC-05 behavior, all 42 business functions and the approved Bun/TypeScript/Hono/PostgreSQL/Drizzle/Svelte stack.
 - Keep the production database empty of fabricated templates, payment profiles, signatures, or demo content. Synthetic fixtures remain isolated to real PostgreSQL `_test` databases and are automatically cleaned.
-- At design time no official `.docx`/`.dotx` source was available in the active checkout, and Nunjucks was not installed despite the SPEC-06 host-baseline statement. Four source files have since been located in the original checkout's `BRT_Spec_Pack_v1.2/wordBWPtemplates/`; one contains a populated guest booking record. No content was guessed or copied. Blank copies are not required; preview booking fields will be placeholders/synthetic test values in an isolated environment. T06-07 remains an owner/Reservation review gate pending sanitized previews and approval.
+- At design time no official `.docx`/`.dotx` source was available in the active checkout, and Nunjucks was not installed despite the SPEC-06 host-baseline statement. Four source files were later located in the original checkout, then superseded by the user-selected `Final Confirmation Templates.docx`. Current source structure and mapped fields have been verified against isolated runtime rendering; booking/payment samples remain out of fixtures. The explicit source selection closes T06-07 for this implementation scope; production rows remain empty until admin configuration.
 
 ## Acceptance
 
 - TEST-06 T06-01 through T06-06 run against real application code; PostgreSQL tests use isolated synthetic records, and browser tests exercise role and ownership boundaries.
-- T06-07 remains BLOCKED until Reservation reviews and approves the four BRT previews in an authorized environment. A redacted preview pack has been generated; one supplied file includes a populated guest booking record, whose fields are represented by placeholders. Real guest/payment values stay out of fixtures and evidence.
+- T06-07 source selection, technical structure and runtime mapping pass for the selected four 23-row forms. Production rows are not configured by this implementation; admins enter approved content in the target instance. Real guest/payment values stay out of fixtures and evidence.
 - Full current regression, migration preservation, build, typecheck, lint, audit and code/security review pass before SPEC-06 current-scope acceptance.

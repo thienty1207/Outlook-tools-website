@@ -29,6 +29,8 @@
 - Khi implement, ghi theo từng ID: PASS / FAIL / BLOCKED / NOT RUN, command, môi trường, evidence và nguyên nhân. Không suy diễn PASS từ code review.
 - Case MANUAL/OPS/PERF chưa có server/Outlook/approval vẫn BLOCKED hoặc NOT RUN; liệt kê trong release report. Chỉ mark SPEC done khi automated pass và manual gate cần thiết được xử lý đúng phase.
 
+**Downstream impact:** T10-05 is still NOT RUN. T12-06 clipboard-related acceptance and SPEC-13 production release T13-09 remain DEFERRED; the local Chromium clipboard results above are not Outlook evidence.
+
 ## Kết quả chạy 02/12/2026
 
 | ID | Result | Evidence |
@@ -37,7 +39,7 @@
 | T10-02 | PASS | Xóa hỗ trợ `ClipboardItem` trong browser context để đi qua `writeText` thật; test Chrome permission deny cho cả hai write paths xác nhận manual-selection fallback và thông báo rõ ràng. |
 | T10-03 | PASS | CFM template fixture có required `totalAmountManual` bị thiếu làm cả nút copy subject/body disabled; đổi booking detail sau generate làm preview CFM/Email stale. Response Email được giữ lại trong test, sau khi đổi guest thì response cũ không khôi phục subject/body preview hoặc copy controls. |
 | T10-04 | PASS | Playwright xác nhận CFM layout không tràn ở 1366×768 và 390×844; Email preview đã sẵn sàng không tràn ở 390px. Dùng Tab thật từ preview body tới Copy subject rồi Copy body trên cả hai trang; property, language, date/variant scope hiển thị trên page heading. |
-| T10-05 | NOT RUN — BLOCKED | Chưa có phiên Windows/Outlook mục tiêu để paste và ghi version/client/mode. Runtime rows cho bốn mẫu mới cũng chưa được cấu hình qua gate SPEC-06 T06-07. Không tuyên bố Outlook production compatibility. |
+| T10-05 | NOT RUN — BLOCKED | Chưa có phiên Windows/Outlook mục tiêu để paste và ghi version/client/mode. Không tuyên bố Outlook production compatibility. |
 | T10-06 | PASS | Synthetic template chứa script, event handler và remote image được sanitizer phía server loại bỏ; markup do người dùng sửa được escape trong rich clipboard; browser không chạy script hoặc gửi request tới remote test URL. |
 
-Final review, full suite/tool output and fixture cleanup evidence: [SPEC-10 execution evidence](../../docs/execution/SPEC-10-2026-12-02.md). Automated PASS không đóng gate T10-05 hoặc T06-07.
+Final review, full suite/tool output and fixture cleanup evidence: [SPEC-10 execution evidence](../../docs/execution/SPEC-10-2026-12-02.md). Automated PASS không đóng gate manual T10-05 trên Windows/Outlook thật.

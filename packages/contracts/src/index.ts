@@ -155,3 +155,15 @@ export {
   resetUserPasswordSchema,
 } from "./identity.ts";
 export type { AuthRole } from "./identity.ts";
+export {
+  settingsImportPreviewSchema,
+  settingsImportRequestSchema,
+  settingsTransferCountsSchema,
+  settingsTransferPayloadSchema,
+} from "./settings-transfer.ts";
+export type {
+  SettingsImportPreview,
+  SettingsImportRequest,
+  SettingsTransferCounts,
+  SettingsTransferPayload,
+} from "./settings-transfer.ts";

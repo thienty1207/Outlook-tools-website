@@ -114,5 +114,5 @@ test.skipIf(!hasIsolatedPostgres)('T06-01: migration preserves legacy templates 
   expect(duplicateCode).toBe('23505');
 
   const migrationCount = await connection`SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations` as Array<{ count: number }>;
-  expect(Number(migrationCount[0]?.count)).toBe(6);
+  expect(Number(migrationCount[0]?.count)).toBe(7);
 });

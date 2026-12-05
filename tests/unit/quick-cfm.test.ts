@@ -46,6 +46,28 @@ test("request rejects client-supplied labels, catalog prices, revisions, and ban
   }).success).toBe(false);
 });
 
+test("T06/SPEC-09: request keeps adults, children under 12 and special request separate", () => {
+  const result = quickCfmGenerateRequestSchema.safeParse({
+    ...request,
+    booking: {
+      ...request.booking,
+      pax: undefined,
+      adultCount: 2,
+      childCountUnder12: 1,
+      specialRequest: "Synthetic TEST-08 extra bed note",
+    },
+  });
+  expect(result.success).toBe(true);
+  if (!result.success) return;
+  expect(result.data.booking.adultCount).toBe(2);
+  expect(result.data.booking.childCountUnder12).toBe(1);
+  expect(result.data.booking.specialRequest).toBe("Synthetic TEST-08 extra bed note");
+  expect(quickCfmGenerateRequestSchema.safeParse({
+    ...request,
+    booking: { ...request.booking, adultCount: 1.5, childCountUnder12: -1 },
+  }).success).toBe(false);
+});
+
 test("manual VND amounts must be positive integer strings within the configured limit", () => {
   for (const roomRateVnd of ["0", "-1", "1.5", "1,000", "1000000000001", "999999999999999999"]) {
     expect(quickCfmGenerateRequestSchema.safeParse({
@@ -118,13 +140,78 @@ test("CFM values preserve entered amounts and render each service with its unit 
   });
 
   expect(result.guestName).toBe("Synthetic Guest");
-  expect(result.roomRateVnd).toBe("2500000");
+  expect(result.roomRateVnd).toBe("2,500,000");
   expect(result.nights).toBe("2");
-  expect(result.services).toContain("25000 VND / PER_PERSON");
+  expect(result.services).toContain("25,000 VND / PER_PERSON");
   expect(result.services).toContain("quantity 4");
-  expect(result.services).not.toContain("100000");
+  expect(result.services).not.toContain("100,000");
   expect(result).not.toHaveProperty("roomTotal");
   expect(result).not.toHaveProperty("bookingTotal");
+});
+
+test("T06/SPEC-09: CFM values use the selected form's date and VND display formats", () => {
+  const parsed = quickCfmGenerateRequestSchema.parse({
+    ...request,
+    booking: {
+      ...request.booking,
+      checkIn: "2030-02-01",
+      checkOut: "2030-02-04",
+      roomRateVnd: "2345678",
+      totalAmountManual: "7654321",
+    },
+  });
+  const result = buildQuickCfmValues(parsed, {
+    propertyCode: "SYNTHETIC-PROPERTY",
+    roomLabel: "Synthetic room label",
+    services: [{
+      code: "SERVICE-A",
+      label: "Synthetic service label",
+      amountVnd: "80000",
+      unit: "PER_STAY",
+      rateId: "00000000-0000-4000-8000-000000000010",
+      revision: 2,
+      quantity: 2,
+    }],
+  });
+
+  expect(result.checkIn).toBe("01st Feb 2030");
+  expect(result.checkOut).toBe("04th Feb 2030");
+  expect(result.roomRateVnd).toBe("2,345,678");
+  expect(result.totalAmountManual).toBe("7,654,321");
+  expect(result.services).toBe("Synthetic service label — 80,000 VND / PER_STAY · quantity 2");
+  expect(result.services).not.toContain("160,000");
+});
+
+test("T06/SPEC-09: CFM values keep adult, child, request and bank fields separate", () => {
+  const parsed = quickCfmGenerateRequestSchema.safeParse({
+    ...request,
+    booking: {
+      ...request.booking,
+      pax: undefined,
+      adultCount: 2,
+      childCountUnder12: 1,
+      specialRequest: "Synthetic crib note",
+    },
+  });
+  expect(parsed.success).toBe(true);
+  if (!parsed.success) return;
+  const result = buildQuickCfmValues(parsed.data, {
+    propertyCode: "SYNTHETIC-PROPERTY",
+    roomLabel: "Synthetic room label",
+    services: [],
+    paymentProfileDetails: {
+      beneficiaryName: "Synthetic beneficiary",
+      accountNo: "TEST-ACCOUNT",
+      bankName: "Synthetic bank",
+    },
+  });
+  expect(result.adultCount).toBe("2");
+  expect(result.childCountUnder12).toBe("1");
+  expect(result.specialRequest).toBe("Synthetic crib note");
+  expect(result.paymentBeneficiaryName).toBe("Synthetic beneficiary");
+  expect(result.paymentAccountNo).toBe("TEST-ACCOUNT");
+  expect(result.paymentBankName).toBe("Synthetic bank");
+  expect(result.pax).toBeUndefined();
 });
 
 test("missing quantities stay absent and duplicate service entries are not merged", () => {

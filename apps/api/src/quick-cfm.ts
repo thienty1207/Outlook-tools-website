@@ -1,5 +1,7 @@
 import { Hono, type Context } from "hono";
 import {
+  bookingParseResponseSchema,
+  bookingParserRequestSchema,
   quickCfmGenerateRequestSchema,
   quickCfmResponseSchema,
   type QuickCfmGenerateRequest,
@@ -10,6 +12,7 @@ import {
 import {
   EmailTopicRenderError,
   buildQuickCfmValues,
+  parseBookingLine,
   renderTemplate,
   renderTopicBody,
   resolveQuickCfmCode,
@@ -20,11 +23,54 @@ import {
 import type { CatalogServiceApi, KnowledgeBaseService, TemplateServiceApi } from "@brt/db";
 
 const maxRequestBytes = 32 * 1024;
+const maxBookingParseRequestBytes = 4 * 1024;
 
 function failure(context: Context, status: 400 | 413 | 422 | 503, code: string, message: string) {
   const requestId = crypto.randomUUID();
   context.header("X-Request-Id", requestId);
   return context.json({ error: { code, message }, requestId }, status);
+}
+
+async function parseBookingLineRequest(context: Context) {
+  const contentLength = Number(context.req.header("content-length") ?? 0);
+  if (Number.isFinite(contentLength) && contentLength > maxBookingParseRequestBytes) {
+    return { response: failure(context, 413, "INVALID_INPUT", "Booking input is too large") };
+  }
+  const reader = context.req.raw.body?.getReader();
+  if (!reader) return { response: failure(context, 400, "INVALID_INPUT", "Request body must be valid JSON") };
+  const chunks: Uint8Array[] = [];
+  let byteLength = 0;
+  while (true) {
+    let next: Awaited<ReturnType<typeof reader.read>>;
+    try {
+      next = await reader.read();
+    } catch {
+      return { response: failure(context, 400, "INVALID_INPUT", "Request body must be valid JSON") };
+    }
+    if (next.done) break;
+    byteLength += next.value.byteLength;
+    if (byteLength > maxBookingParseRequestBytes) {
+      await reader.cancel();
+      return { response: failure(context, 413, "INVALID_INPUT", "Booking input is too large") };
+    }
+    chunks.push(next.value);
+  }
+  const bytes = new Uint8Array(byteLength);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    return { response: failure(context, 400, "INVALID_INPUT", "Request body must be valid JSON") };
+  }
+  const parsed = bookingParserRequestSchema.safeParse(value);
+  return parsed.success
+    ? { data: parsed.data }
+    : { response: failure(context, 422, "INVALID_INPUT", "Check the booking line and selected property") };
 }
 
 function blocked(context: Context, issues: QuickCfmIssue[]) {
@@ -110,6 +156,42 @@ export function createQuickCfmRouter(dependencies: {
   onInternalError?: (error: unknown) => void;
 }) {
   const router = new Hono();
+
+  router.post("/parse", async (context) => {
+    if (!dependencies.catalog) return failure(context, 503, "SERVICE_UNAVAILABLE", "Booking parsing is unavailable");
+    const request = await parseBookingLineRequest(context);
+    if ("response" in request) return request.response;
+    try {
+      const dictionaries = await dependencies.catalog.listBookingDictionaries({
+        propertyId: request.data.propertyId,
+        locale: request.data.locale,
+      });
+      if (!dictionaries.propertyActive) {
+        return context.json(bookingParseResponseSchema.parse({
+          parsed: {
+            bookingCode: null, guestName: null, adultCount: null, childCountUnder12: null,
+            checkIn: null, checkOut: null, nights: null, roomCode: null, roomCount: null,
+            roomRateVnd: null, totalAmountManual: null, services: [],
+          },
+          issues: [{
+            code: "PROPERTY_UNAVAILABLE", field: "input",
+            message: "Choose an active property before parsing booking details.", blocking: true,
+          }],
+          readyForReview: false,
+        }));
+      }
+      const result = parseBookingLine(
+        request.data.input,
+        dictionaries.rooms,
+        dictionaries.services,
+        request.data.locale,
+      );
+      return context.json(bookingParseResponseSchema.parse(result));
+    } catch (error) {
+      dependencies.onInternalError?.(error);
+      return failure(context, 503, "SERVICE_UNAVAILABLE", "Booking parsing is unavailable");
+    }
+  });
 
   router.post("/generate", async (context) => {
     if (!dependencies.knowledgeBase || !dependencies.catalog || !dependencies.templates) {
@@ -313,6 +395,12 @@ export function createQuickCfmRouter(dependencies: {
         services: canonicalServices,
         policyText: renderedPolicies.length > 0 ? renderedPolicies.join("\n\n") : undefined,
         paymentProfileText,
+        paymentProfileDetails: payment ? {
+          ...(typeof payment.details.beneficiaryName === "string" ? { beneficiaryName: payment.details.beneficiaryName } : {}),
+          ...(typeof payment.details.accountNo === "string" ? { accountNo: payment.details.accountNo } : {}),
+          ...(typeof payment.details.bankName === "string" ? { bankName: payment.details.bankName } : {}),
+          ...(typeof payment.details.details === "string" ? { details: payment.details.details } : {}),
+        } : undefined,
         signatureText,
       });
       const rendered = renderTemplate({

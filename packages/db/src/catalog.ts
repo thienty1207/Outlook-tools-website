@@ -200,6 +200,11 @@ function serializeRate(row: typeof serviceRateRevisions.$inferSelect): CatalogRa
 }
 
 export interface CatalogServiceApi {
+  listBookingDictionaries(query: CatalogRoomListQuery): Promise<{
+    propertyActive: boolean;
+    rooms: Array<{ code: string; aliases: string[] }>;
+    services: Array<{ code: string; aliases: string[] }>;
+  }>;
   listRooms(query: CatalogRoomListQuery): Promise<{ items: CatalogRoom[] }>;
   listAdminRooms(query: CatalogAdminRoomListQuery): Promise<{ items: CatalogRoom[] }>;
   createRoom(input: CatalogRoomCreate, actorId: string): Promise<CatalogRoom>;
@@ -220,6 +225,26 @@ export interface CatalogServiceApi {
 
 export function createCatalogService(db: AppDatabase): CatalogServiceApi {
   return {
+    async listBookingDictionaries(query) {
+      const [property] = await db.select({ id: properties.id }).from(properties)
+        .where(and(eq(properties.id, query.propertyId), eq(properties.active, true))).limit(1);
+      if (!property) return { propertyActive: false, rooms: [], services: [] };
+
+      const roomRows = await db.select({ id: roomTypes.id, code: roomTypes.code }).from(roomTypes)
+        .where(and(eq(roomTypes.propertyId, query.propertyId), eq(roomTypes.active, true)))
+        .orderBy(asc(roomTypes.code));
+      const serviceRows = await db.select({ id: serviceCodes.id, code: serviceCodes.code }).from(serviceCodes)
+        .where(and(eq(serviceCodes.propertyId, query.propertyId), eq(serviceCodes.active, true)))
+        .orderBy(asc(serviceCodes.code));
+      const roomAliases = await loadAliases(db, query.propertyId, query.locale, "ROOM_TYPE", roomRows.map(({ id }) => id));
+      const serviceAliases = await loadAliases(db, query.propertyId, query.locale, "SERVICE_CODE", serviceRows.map(({ id }) => id));
+      return {
+        propertyActive: true,
+        rooms: roomRows.map((room) => ({ code: room.code, aliases: roomAliases.get(room.id) ?? [] })),
+        services: serviceRows.map((service) => ({ code: service.code, aliases: serviceAliases.get(service.id) ?? [] })),
+      };
+    },
+
     async listRooms(query) {
       const rows = await db.select().from(roomTypes)
         .innerJoin(properties, eq(properties.id, roomTypes.propertyId))

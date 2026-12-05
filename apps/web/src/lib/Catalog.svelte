@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Check, ChevronDown, CircleAlert, DoorOpen, RefreshCw, ShieldCheck, Tags } from "@lucide/svelte";
   import { onMount } from "svelte";
+  import { preferredWorkspaceLocale, preferredWorkspaceProperty } from "./workspace-preferences";
 
   type Role = "user" | "editor" | "admin";
   type Locale = "vi" | "en";
@@ -35,7 +36,7 @@
     };
   };
 
-  let { role }: { role: Role } = $props();
+  let { role, userId }: { role: Role; userId: string } = $props();
   const canEditRates = $derived(role === "editor" || role === "admin");
   const isAdmin = $derived(role === "admin");
 
@@ -117,6 +118,8 @@
     try {
       const result = await request<{ items: Property[] }>("/api/kb/properties");
       properties = result.items;
+      selectedPropertyId = preferredWorkspaceProperty(properties, userId, selectedPropertyId);
+      locale = preferredWorkspaceLocale(userId, locale);
       if (selectedPropertyId && !properties.some((property) => property.id === selectedPropertyId)) selectedPropertyId = "";
       if (selectedPropertyId) await loadPropertyCatalog();
     } catch {

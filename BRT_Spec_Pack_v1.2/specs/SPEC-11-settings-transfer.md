@@ -1,6 +1,6 @@
 # SPEC-11 — Settings, import/export nghiệp vụ và audit
 
-**Project:** BRT v1.2 · **Status:** Ready for implementation planning (not implemented)  
+**Project:** BRT v1.2 · **Status:** Implemented; automated TEST-11 T11-01–T11-06 PASS on isolated PostgreSQL and browser tests; production configuration remains owner-controlled
 **Dependencies:** 03, 04, 05, 06  
 **Scope:** S08, S15 (cùng SPEC-03/12)  
 **Test contract:** [TEST-11](../tests/TEST-11-settings-transfer.md)
@@ -22,3 +22,7 @@ Import lỗi không thay đổi DB; export không có thông tin khách, secret,
 - Implement code + migration/contracts/UI liên quan đúng phạm vi; cập nhật README dev nếu có thay đổi thao tác.
 - Chạy TEST-11, ghi evidence từng case và blocker; không đánh dấu manual/production PASS khi chưa thử thực tế.
 - Không regress SPEC đã hoàn thành; không commit secret, PII, bank data hoặc generated guest documents.
+
+### Dependency note
+- Import/export may round-trip configured room/service codes and aliases; it does not validate Reservation shorthand or close the SPEC-08 operational gate.
+- SPEC-10 T10-05 is outside the settings-transfer test surface and remains NOT RUN; no SPEC-11 result is evidence of Windows/Outlook compatibility or production approval.

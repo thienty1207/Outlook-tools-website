@@ -6,7 +6,7 @@ import {
   templateTemplateCreateSchema,
   templateVariantSchema,
 } from "../../packages/contracts/src/templates";
-import { deriveNights, renderTemplate } from "../../packages/domain/src/templates";
+import { deriveNights, formatTemplateDate, formatVndAmount, renderTemplate } from "../../packages/domain/src/templates";
 import { parsePaymentProfileDetailsInput } from "../../apps/web/src/lib/payment-details";
 
 test("T06-01: accepts exactly the four CFM locale/variant combinations and an explicit email scope", () => {
@@ -39,6 +39,14 @@ test("T06-02/T06-03: template body accepts only exact allowlisted placeholders, 
   }).success).toBe(true);
 });
 
+test("T06-07: CFM template contract exposes only fields present in the selected Word forms", () => {
+  const body = [
+    "{{ adultCount }}", "{{ childCountUnder12 }}", "{{ specialRequest }}",
+    "{{ paymentBeneficiaryName }}", "{{ paymentAccountNo }}", "{{ paymentBankName }}",
+  ].join(" · ");
+  expect(templateBodySchema.safeParse(body).success).toBe(true);
+});
+
 test("T06-01: invalid manual amounts fail schema parsing without throwing", () => {
   const base = {
     propertyId: crypto.randomUUID(),
@@ -68,6 +76,27 @@ test("T06-01/T06-02: renderer sanitizes markup and escapes untrusted values", ()
   expect(rendered.html).toContain("&lt;img src=x&gt;");
   expect(rendered.text).toContain("Synthetic guest");
   expect(rendered.subject).not.toContain("<img");
+});
+
+test("T06-02/T06-07: renderer preserves bounded Word table spans and layout attributes", () => {
+  const rendered = renderTemplate({
+    subjectTemplate: "CFM layout",
+    bodyTemplate: `<table border="1" cellpadding="4" cellspacing="0" width="100%"><tbody><tr><th colspan="2" rowspan="4" width="35%" valign="top">Bank account</th><td colspan="4" align="left">Synthetic value</td></tr></tbody></table><table border="999" cellpadding="999" width="javascript:alert(1)"><tbody><tr><td colspan="999" rowspan="-1" width="data:text/html">Unsafe attributes are removed</td></tr></tbody></table>`,
+    requiredFields: [],
+    values: {},
+  });
+
+  expect(rendered.html).toContain(`border="1"`);
+  expect(rendered.html).toContain(`cellpadding="4"`);
+  expect(rendered.html).toContain(`cellspacing="0"`);
+  expect(rendered.html).toContain(`width="100%"`);
+  expect(rendered.html).toContain(`colspan="2" rowspan="4" width="35%" valign="top"`);
+  expect(rendered.html).toContain(`colspan="4" align="left"`);
+  expect(rendered.html).not.toContain(`colspan="999"`);
+  expect(rendered.html).not.toContain(`rowspan="-1"`);
+  expect(rendered.html).not.toContain(`javascript:`);
+  expect(rendered.html).not.toContain(`data:text/html`);
+  expect(rendered.html).not.toContain(`border="999"`);
 });
 
 test("T06-04: missing required values block readiness without manufacturing values", () => {
@@ -110,6 +139,18 @@ test("T06-01: date difference derives nights without calculating any amount", ()
   expect(deriveNights("2030-02-27", "2030-03-01")).toBe(2);
   expect(() => deriveNights("2030-03-01", "2030-02-27")).toThrow();
   expect(() => deriveNights("2030-02-30", "2030-03-01")).toThrow();
+});
+
+test("T06-07: template date and VND display match the owner-provided forms", () => {
+  expect(formatTemplateDate("2030-02-02", "en")).toBe("02nd Feb 2030");
+  expect(formatTemplateDate("2030-03-01", "en")).toBe("01st Mar 2030");
+  expect(formatTemplateDate("2030-03-20", "vi")).toBe("20/03/2030");
+  expect(formatTemplateDate("2030-03-11", "en")).toBe("11th Mar 2030");
+  expect(formatTemplateDate("2030-03-12", "en")).toBe("12th Mar 2030");
+  expect(formatTemplateDate("2030-03-13", "en")).toBe("13th Mar 2030");
+  expect(formatVndAmount("2345678")).toBe("2,345,678");
+  expect(() => formatTemplateDate("2030-02-30", "en")).toThrow();
+  expect(() => formatVndAmount("not-an-amount")).toThrow();
 });
 
 test("T06-01: unit rate and explicit quantity are rendered as supplied, never multiplied", () => {

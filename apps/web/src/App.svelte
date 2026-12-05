@@ -20,6 +20,7 @@
   import KnowledgeBase from "./lib/KnowledgeBase.svelte";
   import Templates from "./lib/Templates.svelte";
   import QuickCfm from "./lib/QuickCfm.svelte";
+  import Settings from "./lib/Settings.svelte";
 
   type Role = "user" | "editor" | "admin";
   type CurrentUser = { id: string; displayName: string; role: Role };
@@ -468,31 +469,17 @@
         </section>
       </main>
     {:else if isKnowledgeBasePage}
-      <KnowledgeBase role={currentUser.role} />
+      <KnowledgeBase role={currentUser.role} userId={currentUser.id} />
     {:else if isCatalogPage}
-      <Catalog role={currentUser.role} />
+      <Catalog role={currentUser.role} userId={currentUser.id} />
     {:else if isTemplatesPage}
-      <Templates role={currentUser.role} />
+      <Templates role={currentUser.role} userId={currentUser.id} />
     {:else if isEmailPage}
-      <EmailComposer />
+      <EmailComposer userId={currentUser.id} />
     {:else if isCfmPage}
-      <QuickCfm />
+      <QuickCfm userId={currentUser.id} />
     {:else if isSettingsPage}
-      <main id="workspace" class="main-content">
-        <div class="page-heading">
-          <div>
-            <p class="eyebrow">Workspace configuration</p>
-            <h1>Settings</h1>
-            <p class="page-description">No workspace settings are configured on this page yet.</p>
-          </div>
-        </div>
-        <section class="panel panel-empty-state" role="status" aria-label="Settings unavailable">
-          <span class="empty-state-icon" aria-hidden="true"><FileText size={20} strokeWidth={1.7} /></span>
-          <h2>Settings are not configured</h2>
-          <p>Property and operational settings will be available in a later implementation phase.</p>
-          <a class="button button-secondary" href="/">Return to workspace</a>
-        </section>
-      </main>
+      <Settings role={currentUser.role} userId={currentUser.id} />
     {:else}
       <main id="workspace" class="main-content">
         <div class="page-heading">

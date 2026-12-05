@@ -1,7 +1,7 @@
 # TEST-13 — Laptop server, Docker Compose, Cloudflare Tunnel và vận hành
 
 **Linked spec:** [SPEC-13](../specs/SPEC-13-deployment-operations.md)  
-**Status:** NOT RUN — đây là test plan cho AI coding agent, chưa phải test code hay kết quả test.  
+**Status:** **PARTIAL** — local image/Compose/artifact and regression checks pass; live-host, public ingress, backup, performance and owner-release gates remain NOT RUN or DEFERRED.
 **Dependencies:** 01–12
 **Test fixtures:** Synthetic business fixtures and test accounts are allowed only in isolated test environments. Database integration tests use real PostgreSQL; fixture rows are automatically cleaned. Never use real customer, personal, payment, or other sensitive data as test input. Test records must not enter production migrations/seeds, production UI, or release artifacts. Synthetic fixtures verify technical behavior; they do not certify owner approval of production business content.
 
@@ -16,15 +16,33 @@
 ## Test cases
 | ID | Level | Input / thao tác | Expected result |
 |---|---|---|---|
-| T13-01 | OPS | Host preflight; validate shared/app Compose; deploy BRT; migrate schema-only; verify routing/isolation against another existing app authorized by owner; check fresh-install and applicable upgrade paths separately | Config valid; Caddy routes each host correctly, unknown host 404; fresh DB has empty business tables. When a prior BRT schema exists, upgrade test uses synthetic fixture rows in a disposable test DB and confirms preservation/no added business rows; no prior schema means N/A. DB private, volumes persist; BRT role cannot connect to other DB; admin private, one connector; disk guardrail checked. If no authorized second app exists, the separate-app check is BLOCKED. |
+| T13-01 | OPS | Host preflight; validate shared/app Compose; deploy BRT; migrate schema-only; provision first admin interactively; verify routing/isolation against another existing app authorized by owner; check fresh-install and applicable upgrade paths separately | Config valid; Caddy routes each host correctly, unknown host 404; fresh DB has empty business tables. When a prior BRT schema exists, upgrade test uses synthetic fixture rows in a disposable test DB and confirms preservation/no added business rows; no prior schema means N/A. DB private; app role has required DML but no CREATE and cannot connect to another DB; admin bootstrap is private and creates no default credentials; one connector; disk guardrail checked. If no authorized second app exists, the separate-app check is BLOCKED. |
 | T13-02 | OPS | Restart host/services; simulate DB unavailable; redeploy BRT independently | Restart recovery; ready 503 khi DB down; dữ liệu còn nguyên; BRT-only redeploy không restart shared services/second app. |
 | T13-03 | SEC | Từ mạng ngoài truy cập HTTPS domain, probe 5432/SSH/origin; kiểm tra API socket peer và `CF-Connecting-IP` từ ingress proxy và peer giả mạo | Web TLS hợp lệ, auth yêu cầu, secure cookies/CSRF; login limit tách theo client IP thật; missing/invalid trusted proxy address fails closed; spoofed forwarded header từ peer khác bị bỏ qua; API không public ngoài ingress; không public DB/SSH/Caddy admin/Docker socket/monitoring. |
 | T13-04 | OPS | Tắt tunnel rồi bật lại, test bằng 4G | Website unavailable khi tunnel down; recover khi up; ghi downtime. |
 | T13-05 | OPS | pg_dump + Restic, restore vào DB test riêng | Row counts/revisions đúng; đo RTO; restore BRT riêng, không đụng database/volume app khác hoặc production. |
-| T13-06 | CI | PR test pipeline trên PostgreSQL test DB cô lập, migration trên DB mới và upgrade path nếu áp dụng | Lint/typecheck/unit/int/e2e/build pass; DB mới không có business rows; upgrade không thêm rows giả và bảo toàn approved rows; fixtures cleanup sau test; production migrations/UI/release artifacts không chứa test rows hoặc secrets. Synthetic fixtures không thay thế production approval gates. |
+| T13-06 | CI | PR test pipeline trên PostgreSQL test DB cô lập, migration trên DB mới và upgrade path nếu áp dụng | Lint/typecheck/unit/int/e2e/build pass, including Playwright Chromium installation; CI database binds loopback only; DB mới không có business rows; upgrade không thêm rows giả và bảo toàn approved rows; fixtures cleanup sau test; production migrations/UI/release artifacts không chứa test rows hoặc secrets. Synthetic fixtures không thay thế production approval gates. |
 | T13-07 | PERF | Mục tiêu 5 synthetic test accounts, 100 generate requests trên synthetic fixtures trong môi trường cô lập | Ghi p50/p95, CPU/RAM/disk per-app và aggregate, log/cache growth; p95 <=500ms target, no OOM; không dùng customer data/PII; cleanup toàn bộ test accounts/fixtures sau run. |
 | T13-08 | MANUAL | Host mở nắp, AC idle/screen blank, LAN, nhiệt/pin; reboot (test đóng nắp chỉ nếu owner yêu cầu) | Không sleep; tunnel/app tự lên; nếu hardware/BIOS không hỗ trợ ghi limitation. |
 | T13-09 | MANUAL | Production release checklist | Không đưa dữ liệu thật khi thiếu signoff/approved templates/restore/Outlook test. |
+
+## Actual execution — 2026-12-04
+
+| ID | Result | Evidence and limit |
+|---|---|---|
+| T13-01 | PARTIAL | `docker compose config --quiet` passed with synthetic secret files, reserved documentation origin/IP values and existing external-network declarations. Multi-stage image built successfully. No external networks, shared proxy/DB, second app or live deployment was changed or verified. |
+| T13-02 | NOT RUN | No host/service restart, DB outage or live redeploy was performed. |
+| T13-03 | PARTIAL | Automated trusted-proxy parser, spoof rejection and fail-closed tests passed in the full suite. Public HTTPS, origin isolation, real proxy socket peer, external port probes and 4G checks were not run. |
+| T13-04 | NOT RUN | No Cloudflare Tunnel or external client session was available. |
+| T13-05 | NOT RUN | No production backup target is approved; no production dump or restore was attempted. |
+| T13-06 | PARTIAL | Local full test gates passed; local Docker image build and non-root/release-content checks passed. GitHub Actions has not run remotely, and no actionlint/YAML parser is installed here. |
+| T13-07 | NOT RUN | No 5-user/100-request performance run or resource measurement was performed. |
+| T13-08 | NOT RUN | Laptop power, lid, thermal and reboot behavior were not exercised. |
+| T13-09 | BLOCKED | Owner sign-off, approved real business configuration/templates, live ingress, backup/restore and T10-05 Outlook evidence are outstanding. Do not load real production data. |
+
+Local evidence: `bun test tests/unit/deployment-artifacts.test.ts` — 5 passed / 53 assertions; `docker compose config --quiet` — exit 0 with temporary synthetic secret files that were removed; `docker build --tag brt-ci:local .` — success; runtime check confirmed UID 1000, admin bootstrap and built SPA present, and `/app/tests`, `/app/BRT_Spec_Pack_v1.2`, Playwright and workspace lockfile absent. PostgreSQL tests verify no app-role `DELETE` on users/signatures/payment profiles and revoke stale direct user/signature grants. Full suite: 259 passed / 0 failed. Details are in [SPEC-13 execution evidence](../../docs/execution/SPEC-13-2026-12-04.md).
+
+**Deferred upstream gates:** SPEC-08 Reservation shorthand/delimiter remains unverified and affects real booking operation. SPEC-10 T10-05 remains NOT RUN and affects T12-06/T13-09 clipboard and release acceptance. Local browser, Compose and image checks do not close either gate.
 
 ## Gate và evidence
 - Case automated phải assert kết quả, status, side effects, DB/state khi liên quan; test lỗi không chỉ happy path.

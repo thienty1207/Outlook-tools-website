@@ -1,4 +1,4 @@
-import { Hono, type Context } from "hono";
+import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { matchedRoutes } from "hono/route";
 import { extname, isAbsolute, relative, resolve, sep } from "node:path";
 import {
@@ -12,6 +12,7 @@ import { AdminAccountError, type AdminAccountService } from "./admin-accounts";
 import { createAuthMiddleware } from "./auth-middleware";
 import { createEmailComposerRouter, createEmailFavoritesRouter } from "./email";
 import { createQuickCfmRouter } from "./quick-cfm";
+import { createSettingsTransferRouter } from "./settings-transfer";
 import { createKnowledgeBaseAdminRouter, createKnowledgeBasePublicRouter } from "./knowledge-base";
 import type { KnowledgeBaseService } from "@brt/db";
 import { createCatalogAdminRouter, createCatalogPublicRouter } from "./catalog";
@@ -21,29 +22,47 @@ import {
   createTemplatesAdminRouter,
   createTemplatesPublicRouter,
 } from "./templates";
-import type { CatalogServiceApi, EmailFavoritesService, TemplateServiceApi } from "@brt/db";
+import type { CatalogServiceApi, EmailFavoritesService, SettingsTransferService, TemplateServiceApi } from "@brt/db";
 
 export interface AppDependencies {
   checkDatabase: () => Promise<void>;
   auth?: Identity;
   appOrigin?: string;
+  isProduction?: boolean;
   getClientAddress?: (request: Request) => string;
   loginRateLimiter?: {
     registerPeerAttempt(address: string): Promise<{ allowed: boolean; retryAfterSeconds: number }>;
     registerAccountAttempt(email: string | undefined): Promise<{ allowed: boolean; retryAfterSeconds: number }>;
+    registerGenerationAttempt?(userId: string): Promise<{ allowed: boolean; retryAfterSeconds: number }>;
     clear(email: string | undefined): Promise<void>;
+  };
+  generationRateLimiter?: {
+    registerGenerationAttempt(userId: string): Promise<{ allowed: boolean; retryAfterSeconds: number }>;
   };
   adminAccounts?: AdminAccountService;
   knowledgeBase?: KnowledgeBaseService;
   catalog?: CatalogServiceApi;
   templates?: TemplateServiceApi;
   emailFavorites?: EmailFavoritesService;
+  settingsTransfer?: SettingsTransferService;
   onQuickCfmInternalError?: (error: unknown) => void;
   staticRoot?: string;
 }
 
 const mutationMethods = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const maxSignInBodyBytes = 16 * 1024;
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  "base-uri 'self'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "form-action 'self'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self' data:",
+  "font-src 'self'",
+  "connect-src 'self'",
+].join("; ");
 
 function apiFailure(
   context: Context,
@@ -63,12 +82,19 @@ export function createApp(dependencies: AppDependencies) {
     dependencies.staticRoot ?? resolve(import.meta.dir, "../../web/dist")
   );
 
-  app.use("/api/*", async (context, next) => {
+  app.use("*", async (context, next) => {
     await next();
-    context.header("Cache-Control", "no-store");
     context.header("X-Content-Type-Options", "nosniff");
     context.header("X-Frame-Options", "DENY");
-    context.header("Referrer-Policy", "same-origin");
+    context.header("Referrer-Policy", "no-referrer");
+    context.header("Content-Security-Policy", contentSecurityPolicy);
+    const immutableStaticAsset = context.req.path.startsWith("/assets/")
+      && context.res.status === 200
+      && context.res.headers.get("Cache-Control")?.includes("immutable");
+    if (!immutableStaticAsset) context.header("Cache-Control", "no-store");
+    if (dependencies.isProduction && isHttpsOrigin(dependencies.appOrigin)) {
+      context.header("Strict-Transport-Security", "max-age=31536000");
+    }
   });
 
   app.use("/api/*", async (context, next) => {
@@ -169,6 +195,24 @@ export function createApp(dependencies: AppDependencies) {
     return authMiddleware.requireAuth(context, next);
   });
 
+  const limitGeneration: MiddlewareHandler = async (context, next) => {
+    const register = dependencies.generationRateLimiter?.registerGenerationAttempt
+      ?? dependencies.loginRateLimiter?.registerGenerationAttempt;
+    if (!register) {
+      if (dependencies.isProduction) return apiFailure(context, 503, "AUTH_UNAVAILABLE", "Generation is unavailable");
+      return next();
+    }
+    try {
+      const result = await register(context.get("authPrincipal").userId);
+      if (!result.allowed) return generationRateLimitedResponse(context, result.retryAfterSeconds);
+    } catch {
+      return apiFailure(context, 503, "AUTH_UNAVAILABLE", "Generation is unavailable");
+    }
+    await next();
+  };
+  app.use("/api/cfm/generate", limitGeneration);
+  app.use("/api/email/generate", limitGeneration);
+
   app.get("/api/me", (context) => {
     const principal = context.get("authPrincipal");
     return context.json({
@@ -185,6 +229,7 @@ export function createApp(dependencies: AppDependencies) {
   app.route("/api/admin/kb", createKnowledgeBaseAdminRouter(dependencies.knowledgeBase, requireEditor, requireAdmin));
   app.route("/api/catalog", createCatalogPublicRouter(dependencies.catalog));
   app.route("/api/admin", createCatalogAdminRouter(dependencies.catalog, requireEditor, requireAdmin));
+  app.route("/api/admin", createSettingsTransferRouter(dependencies.settingsTransfer, requireAdmin));
   app.route("/api/templates", createTemplatesPublicRouter(dependencies.templates, dependencies.catalog, dependencies.knowledgeBase));
   app.route("/api/admin/templates", createTemplatesAdminRouter(dependencies.templates, requireAdmin));
   app.route("/api/admin/payment-profiles", createPaymentProfilesAdminRouter(dependencies.templates, requireAdmin));
@@ -351,8 +396,23 @@ function originMatches(rawOrigin: string | null, appOrigin: string): boolean {
   }
 }
 
+function isHttpsOrigin(rawOrigin: string | undefined): boolean {
+  if (!rawOrigin) return false;
+  try {
+    return new URL(rawOrigin).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 function rateLimitedResponse(context: Context, retryAfterSeconds: number): Response {
   const response = apiFailure(context, 429, "RATE_LIMITED", "Unable to sign in right now");
+  response.headers.set("Retry-After", String(retryAfterSeconds));
+  return response;
+}
+
+function generationRateLimitedResponse(context: Context, retryAfterSeconds: number): Response {
+  const response = apiFailure(context, 429, "RATE_LIMITED", "Generation limit reached. Try again later.");
   response.headers.set("Retry-After", String(retryAfterSeconds));
   return response;
 }

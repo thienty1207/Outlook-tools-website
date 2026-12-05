@@ -2,20 +2,27 @@ import { z } from "zod";
 import { kbDateSchema } from "./knowledge-base";
 
 const parserCodeSchema = z.string().trim().min(1).max(40);
-const positiveSafeIntegerSchema = z.number().int().positive().safe();
+const positiveQuantitySchema = z.number().int().positive().max(1_000).safe();
 
 const parserInputSchema = z.string().refine(
-  (value) => value.trim().length > 0 && [...value].length <= 500,
+  (value) => value.trim().length > 0 && [...value].length <= 500 && !/[\r\n]/u.test(value),
   "Enter a booking line of at most 500 characters",
 );
 
 export const bookingParserRequestSchema = z.object({
   input: parserInputSchema,
   propertyId: z.uuid(),
+  locale: z.enum(["vi", "en"]),
 }).strict();
 
 export const bookingParseIssueCodeSchema = z.enum([
   "MISSING_FIELD",
+  "DUPLICATE_FIELD",
+  "INVALID_FORMAT",
+  "INVALID_COUNT",
+  "INVALID_AMOUNT",
+  "NIGHTS_MISMATCH",
+  "PROPERTY_UNAVAILABLE",
   "INVALID_DATE",
   "AMBIGUOUS_DATE",
   "UNKNOWN_ROOM",
@@ -33,7 +40,10 @@ export const bookingParseIssueCodeSchema = z.enum([
 
 export const bookingParseFieldSchema = z.enum([
   "input",
+  "bookingCode",
   "guestName",
+  "adultCount",
+  "childCountUnder12",
   "checkIn",
   "checkOut",
   "nights",
@@ -41,6 +51,7 @@ export const bookingParseFieldSchema = z.enum([
   "roomCount",
   "roomRateVnd",
   "services",
+  "totalAmountManual",
 ]);
 
 export const bookingParseIssueSchema = z.object({
@@ -53,18 +64,24 @@ export const bookingParseIssueSchema = z.object({
 
 const parsedServiceSchema = z.object({
   code: parserCodeSchema,
-  quantity: positiveSafeIntegerSchema.nullable(),
+  quantity: positiveQuantitySchema.nullable(),
 }).strict();
+
+const nonNegativeSafeIntegerSchema = z.number().int().nonnegative().safe();
 
 export const bookingParseResponseSchema = z.object({
   parsed: z.object({
+    bookingCode: z.string().min(1).max(120).nullable(),
     guestName: z.string().min(1).max(500).nullable(),
+    adultCount: nonNegativeSafeIntegerSchema.nullable(),
+    childCountUnder12: nonNegativeSafeIntegerSchema.nullable(),
     checkIn: kbDateSchema.nullable(),
     checkOut: kbDateSchema.nullable(),
-    nights: positiveSafeIntegerSchema.nullable(),
+    nights: z.number().int().positive().safe().nullable(),
     roomCode: parserCodeSchema.nullable(),
-    roomCount: positiveSafeIntegerSchema.nullable(),
+    roomCount: positiveQuantitySchema.nullable(),
     roomRateVnd: z.string().regex(/^[1-9][0-9]{0,12}$/).nullable(),
+    totalAmountManual: z.string().regex(/^[1-9][0-9]{0,12}$/).nullable(),
     services: z.array(parsedServiceSchema),
   }).strict(),
   issues: z.array(bookingParseIssueSchema),

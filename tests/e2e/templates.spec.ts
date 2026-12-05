@@ -114,7 +114,7 @@ test("T06-01/T06-02/T06-03/T06-04/T06-06: protected Templates UI, admin setup, s
   await page.getByRole("button", { name: "Render preview" }).click();
   const preview = page.frameLocator('iframe[title="Sanitized template preview"]');
   await expect(preview.locator("body")).toContainText("Synthetic browser guest");
-  await expect(preview.locator("body")).toContainText("123000");
+  await expect(preview.locator("body")).toContainText("123,000");
   await expect(page.getByRole("status").filter({ hasText: "Optional placeholders left blank: confirmationNo" })).toBeVisible();
   await expect(preview.locator("script")).toHaveCount(0);
   await expect(page.locator('iframe[title="Sanitized template preview"]')).toHaveAttribute("sandbox", "");

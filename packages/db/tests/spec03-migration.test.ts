@@ -126,5 +126,5 @@ test("T02-07: schema upgrades preserve existing business rows through SPEC-05", 
   }]);
   expect(schema).toEqual([{ column_name: "disabled" }]);
   expect(limitTable).toEqual([{ name: "auth_login_limits" }]);
-  expect(Number((history[0] as { count: number }).count)).toBe(6);
+  expect(Number((history[0] as { count: number }).count)).toBe(7);
 });

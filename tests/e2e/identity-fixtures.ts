@@ -35,21 +35,6 @@ export async function createBrowserIdentityFixtures(roles: BrowserRole[]): Promi
 
   const database = createDatabase(appUrl!);
   const fixtureWriter = new SQL(fixtureUrl!);
-  const appRole = decodeURIComponent(appDatabaseUrl.username);
-  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(appRole)) {
-    await Promise.all([database.close(), fixtureWriter.close()]);
-    throw new Error("Browser fixture application role must use a simple PostgreSQL identifier.");
-  }
-  await fixtureWriter.unsafe(`
-    GRANT USAGE ON SCHEMA public TO "${appRole}";
-    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public."user", public.session, public.account, public.verification, public.auth_login_limits TO "${appRole}";
-    GRANT SELECT, INSERT, DELETE ON TABLE public.email_favorites, public.email_favorite_topics TO "${appRole}";
-    GRANT SELECT, INSERT ON TABLE public.properties, public.knowledge_topics TO "${appRole}";
-    GRANT SELECT, INSERT, UPDATE ON TABLE public.content_revisions, public.service_codes, public.room_types, public.service_rate_revisions, public.templates TO "${appRole}";
-    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.content_revision_aliases, public.aliases, public.signatures TO "${appRole}";
-    GRANT SELECT, INSERT, UPDATE ON TABLE public.payment_profiles TO "${appRole}";
-    GRANT SELECT, INSERT ON TABLE public.audit_events TO "${appRole}";
-  `);
   const prefix = `spec03-e2e-${crypto.randomUUID().slice(0, 8)}`;
   const password = `synthetic-e2e-${crypto.randomUUID()}-only`;
   const identity = createIdentity(database.db, {
@@ -111,7 +96,7 @@ export async function createBrowserIdentityFixtures(roles: BrowserRole[]): Promi
         ` as Array<{ id: string }>;
         const ids = [...users.map((user) => user.id), ...createdByUi.map((user) => user.id)];
         if (ids.length > 0) {
-          await fixtureWriter`DELETE FROM audit_events WHERE entity_id = ANY(${ids}::text[])`;
+          await fixtureWriter`DELETE FROM audit_events WHERE entity_id = ANY(${ids}::text[]) OR actor_id = ANY(${ids}::text[])`;
           await fixtureWriter`DELETE FROM "user" WHERE id = ANY(${ids}::text[])`;
         }
         await fixtureWriter`DELETE FROM auth_login_limits`;

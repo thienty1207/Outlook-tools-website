@@ -12,7 +12,7 @@ import {
   templateTemplatePatchSchema,
 } from "@brt/contracts";
 import { TemplatesError, type TemplateServiceApi } from "@brt/db";
-import { deriveNights, renderTemplate, type TemplateRenderInput } from "@brt/domain";
+import { deriveNights, formatTemplateDate, formatVndAmount, renderTemplate, type TemplateRenderInput } from "@brt/domain";
 import type { CatalogServiceApi, KnowledgeBaseService } from "@brt/db";
 
 type Schema<T> = { safeParse(value: unknown): { success: true; data: T } | { success: false } };
@@ -104,15 +104,19 @@ export function createTemplatesPublicRouter(
       if (!template) return failure(context, 404, "UNCONFIGURED", "No approved template is configured for this selection");
 
       const values: TemplateRenderInput["values"] = {};
-      for (const field of ["guestName", "confirmationNo", "invoiceInfo", "totalAmountManual", "roomRateVnd"] as const) {
+      for (const field of ["guestName", "confirmationNo", "invoiceInfo", "specialRequest"] as const) {
         const value = request[field];
         if (value !== undefined) values[field] = value;
       }
+      if (request.totalAmountManual !== undefined) values.totalAmountManual = formatVndAmount(request.totalAmountManual);
+      if (request.roomRateVnd !== undefined) values.roomRateVnd = formatVndAmount(request.roomRateVnd);
       if (request.pax !== undefined) values.pax = String(request.pax);
+      if (request.adultCount !== undefined) values.adultCount = String(request.adultCount);
+      if (request.childCountUnder12 !== undefined) values.childCountUnder12 = String(request.childCountUnder12);
       if (request.roomCount !== undefined) values.roomCount = String(request.roomCount);
       if (request.checkIn && request.checkOut) {
-        values.checkIn = request.checkIn;
-        values.checkOut = request.checkOut;
+        values.checkIn = formatTemplateDate(request.checkIn, request.locale);
+        values.checkOut = formatTemplateDate(request.checkOut, request.locale);
         values.nights = String(deriveNights(request.checkIn, request.checkOut));
       }
 
@@ -137,7 +141,7 @@ export function createTemplatesPublicRouter(
           if (!match?.rate) return null;
           serviceRevisions.push({ id: match.rate.id, revision: match.rate.revision });
           const quantity = selection.quantity === undefined ? "" : ` · quantity ${selection.quantity}`;
-          return `${match.label} — ${match.rate.amountVnd} VND / ${match.rate.unit}${quantity}`;
+          return `${match.label} — ${formatVndAmount(match.rate.amountVnd)} VND / ${match.rate.unit}${quantity}`;
         });
         if (selected.every((item): item is string => item !== null)) values.services = selected.join("; ");
       }
@@ -159,7 +163,12 @@ export function createTemplatesPublicRouter(
       }
 
       const payment = await service.getApprovedPaymentProfile(request.propertyId, request.locale, request.asOf);
-      if (payment) values.paymentProfile = Object.entries(payment.details).map(([key, value]) => `${key}: ${String(value)}`).join(" · ");
+      if (payment) {
+        values.paymentProfile = Object.entries(payment.details).map(([key, value]) => `${key}: ${String(value)}`).join(" · ");
+        if (typeof payment.details.beneficiaryName === "string") values.paymentBeneficiaryName = payment.details.beneficiaryName;
+        if (typeof payment.details.accountNo === "string") values.paymentAccountNo = payment.details.accountNo;
+        if (typeof payment.details.bankName === "string") values.paymentBankName = payment.details.bankName;
+      }
       const signature = await service.getSignature(context.get("authPrincipal").userId);
       if (signature) {
         values.signature = [signature.displayName, signature.title, signature.phone, signature.email, signature.body]

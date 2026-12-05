@@ -7,7 +7,7 @@ import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
 import { migrate } from "drizzle-orm/bun-sql/migrator";
 import { createDatabase } from "../src/client";
-import { migrationLockName } from "../src/migrate";
+import { grantApplicationDatabasePrivileges, migrationLockName } from "../src/migrate";
 import { properties, serviceCodes, serviceRateRevisions } from "../src/schema";
 
 const migrationUrl = Bun.env.BRT_TEST_DATABASE_URL;
@@ -27,6 +27,7 @@ const businessTables = [
   "favorites",
   "email_favorites",
   "email_favorite_topics",
+  "settings_import_batches",
   "audit_events",
   "auth_login_limits",
   "user",
@@ -232,7 +233,7 @@ test("T02-01: concurrent and repeated migrations on a pristine database leave bu
   const history = await migrationClient`
     SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations
   ` as Array<{ count: number }>;
-  expect(Number(history[0]?.count)).toBe(6);
+  expect(Number(history[0]?.count)).toBe(7);
 });
 
 test("T02-02: duplicate room codes reject within a property and remain valid across properties", async () => {
@@ -688,9 +689,55 @@ test("T02-06: schema stores no booking payload and the app role is not privilege
   const paymentPermissions = await appClient`
     SELECT has_table_privilege(current_user, 'public.payment_profiles', 'SELECT') AS can_read,
            has_table_privilege(current_user, 'public.payment_profiles', 'INSERT') AS can_insert,
-           has_table_privilege(current_user, 'public.payment_profiles', 'UPDATE') AS can_update
-  ` as Array<{ can_read: boolean; can_insert: boolean; can_update: boolean }>;
-  expect(paymentPermissions).toEqual([{ can_read: false, can_insert: false, can_update: false }]);
+           has_table_privilege(current_user, 'public.payment_profiles', 'UPDATE') AS can_update,
+           has_table_privilege(current_user, 'public.payment_profiles', 'DELETE') AS can_delete
+  ` as Array<{ can_read: boolean; can_insert: boolean; can_update: boolean; can_delete: boolean }>;
+  expect(paymentPermissions).toEqual([{ can_read: true, can_insert: true, can_update: true, can_delete: false }]);
+  const applicationMutationPermissions = await appClient`
+    SELECT has_table_privilege(current_user, 'public.user', 'SELECT') AS can_read_users,
+           has_table_privilege(current_user, 'public.user', 'INSERT') AS can_insert_users,
+           has_table_privilege(current_user, 'public.user', 'UPDATE') AS can_update_users,
+           has_table_privilege(current_user, 'public.user', 'DELETE') AS can_delete_users,
+           has_table_privilege(current_user, 'public.signatures', 'SELECT') AS can_read_signatures,
+           has_table_privilege(current_user, 'public.signatures', 'INSERT') AS can_insert_signatures,
+           has_table_privilege(current_user, 'public.signatures', 'UPDATE') AS can_update_signatures,
+           has_table_privilege(current_user, 'public.signatures', 'DELETE') AS can_delete_signatures
+  ` as Array<{
+    can_read_users: boolean;
+    can_insert_users: boolean;
+    can_update_users: boolean;
+    can_delete_users: boolean;
+    can_read_signatures: boolean;
+    can_insert_signatures: boolean;
+    can_update_signatures: boolean;
+    can_delete_signatures: boolean;
+  }>;
+  expect(applicationMutationPermissions).toEqual([{
+    can_read_users: true,
+    can_insert_users: true,
+    can_update_users: true,
+    can_delete_users: false,
+    can_read_signatures: true,
+    can_insert_signatures: true,
+    can_update_signatures: true,
+    can_delete_signatures: false,
+  }]);
+});
+
+test("SPEC-13 runtime grant refresh revokes stale DELETE access to users and signatures", async () => {
+  const appRoleName = decodeURIComponent(new URL(appUrl!).username);
+  const quotedAppRole = `"${appRoleName.replaceAll('"', '""')}"`;
+  await migrationClient.unsafe(
+    `GRANT DELETE ON TABLE public."user", public.signatures TO ${quotedAppRole}`,
+  );
+
+  await grantApplicationDatabasePrivileges(migrationUrl!, appUrl!);
+
+  const permissions = await appClient`
+    SELECT has_table_privilege(current_user, 'public.user', 'DELETE') AS can_delete_users,
+           has_table_privilege(current_user, 'public.signatures', 'DELETE') AS can_delete_signatures
+  ` as Array<{ can_delete_users: boolean; can_delete_signatures: boolean }>;
+  expect(permissions).toEqual([{ can_delete_users: false, can_delete_signatures: false }]);
 });
 
 test("T02-04: a failed Drizzle migration leaves no partial schema change", async () => {

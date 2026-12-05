@@ -1,0 +1,98 @@
+name: BRT CI
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16.16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-postgres-password
+          POSTGRES_DB: postgres
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      BRT_TEST_DATABASE_URL: postgres://brt_migrator:ci-only-migrator-password@127.0.0.1:5432/brt_test
+      BRT_TEST_APP_DATABASE_URL: postgres://brt_app:ci-only-app-password@127.0.0.1:5432/brt_test
+      BRT_TEST_CLEANUP_DATABASE_URL: postgres://postgres:ci-only-postgres-password@127.0.0.1:5432/postgres
+      BRT_TEST_AUTH_SECRET: synthetic-ci-secret-with-at-least-32-characters
+      BRT_REQUIRE_SETTINGS_TRANSFER_TEST_DB: "1"
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install Playwright Chromium
+        run: bunx --bun playwright install --with-deps chromium
+
+      - name: Create isolated test roles and database
+        env:
+          PGPASSWORD: ci-only-postgres-password
+        run: |
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d postgres <<'SQL'
+          CREATE ROLE brt_migrator LOGIN CREATEDB PASSWORD 'ci-only-migrator-password';
+          CREATE ROLE brt_app LOGIN PASSWORD 'ci-only-app-password';
+          CREATE DATABASE brt_test OWNER brt_migrator;
+          GRANT CONNECT ON DATABASE brt_test TO brt_app;
+          SQL
+
+      - name: Lint and typecheck
+        run: |
+          bun run lint
+          bun run typecheck
+
+      - name: Run unit tests
+        run: bun run test:unit
+
+      - name: Run PostgreSQL migration tests
+        run: bun run test:database
+
+      - name: Run API and PostgreSQL integration tests
+        run: bun run test:integration
+
+      - name: Run browser tests on isolated PostgreSQL
+        run: bun run test:e2e:browser
+
+      - name: Build the web and API bundles
+        run: bun run build
+
+      - name: Audit locked dependencies
+        run: bun audit
+
+      - name: Build the production container
+        run: docker build --tag brt-ci:ci .
+
+      - name: Check runtime user and release contents
+        run: |
+          docker run --rm --entrypoint /bin/sh brt-ci:ci -c '
+            set -eu
+            test "$(id -u)" -ne 0
+            test -d /app/apps/web/dist
+            test -f /app/apps/api/src/provision-initial-admin.ts
+            test ! -e /app/tests
+            test ! -e /app/BRT_Spec_Pack_v1.2
+            test ! -e /app/node_modules/@playwright/test
+            test ! -e /app/bun.lock
+            cd /app/packages/db
+            bun -e "import(\"drizzle-orm/bun-sql/migrator\").then(() => console.log(\"migrator module resolved\"))"
+          '

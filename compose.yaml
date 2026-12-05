@@ -1,0 +1,140 @@
+name: ${COMPOSE_PROJECT_NAME:-brt}
+
+x-brt-image: &brt-image
+  image: ${BRT_IMAGE:-brt-app:local}
+  build:
+    context: .
+    target: runtime
+
+services:
+  app:
+    <<: *brt-image
+    environment:
+      APP_ENV: production
+      APP_ORIGIN: ${BRT_PRODUCTION_APP_ORIGIN:?Set the owner-approved HTTPS application origin}
+      TRUSTED_PROXY_ADDRESSES: ${BRT_PRODUCTION_TRUSTED_PROXY_ADDRESSES:?Set only verified ingress peer addresses}
+      HOST: 0.0.0.0
+      PORT: "3000"
+      TZ: UTC
+    secrets:
+      - brt_database_url
+      - brt_auth_secret
+    expose:
+      - "3000"
+    networks:
+      ingress:
+        aliases:
+          - brt-app
+      database: {}
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 1g
+    cpus: 2.0
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 20s
+    healthcheck:
+      test:
+        - CMD
+        - bun
+        - -e
+        - >-
+          fetch("http://127.0.0.1:3000/api/health/ready")
+          .then((r) => process.exit(r.ok ? 0 : 1))
+          .catch(() => process.exit(1))
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  migrator:
+    <<: *brt-image
+    command:
+      - migrate
+    profiles:
+      - operations
+    environment:
+      TZ: UTC
+    secrets:
+      - brt_database_url
+      - brt_migration_database_url
+    networks:
+      - database
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 512m
+    cpus: 1.0
+    init: true
+    restart: "no"
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  admin-provisioner:
+    <<: *brt-image
+    command:
+      - provision-admin
+    profiles:
+      - operations
+    environment:
+      APP_ENV: production
+      APP_ORIGIN: ${BRT_PRODUCTION_APP_ORIGIN:?Set the owner-approved HTTPS application origin}
+      TRUSTED_PROXY_ADDRESSES: ${BRT_PRODUCTION_TRUSTED_PROXY_ADDRESSES:?Set only verified ingress peer addresses}
+      TZ: UTC
+    secrets:
+      - brt_database_url
+      - brt_auth_secret
+    networks:
+      - database
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 512m
+    cpus: 1.0
+    init: true
+    restart: "no"
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+        max-file: "3"
+
+networks:
+  ingress:
+    name: ${BRT_INGRESS_NETWORK:-brt-ingress}
+    external: true
+  database:
+    name: ${BRT_DATABASE_NETWORK:-brt-db}
+    external: true
+
+secrets:
+  brt_database_url:
+    file: ${BRT_SECRETS_DIR:-./secrets}/database_url
+  brt_migration_database_url:
+    file: ${BRT_SECRETS_DIR:-./secrets}/migration_database_url
+  brt_auth_secret:
+    file: ${BRT_SECRETS_DIR:-./secrets}/auth_secret

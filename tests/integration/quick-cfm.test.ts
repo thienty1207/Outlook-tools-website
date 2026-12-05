@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { createHmac } from "node:crypto";
 import { SQL } from "bun";
 import { createApp } from "../../apps/api/src/app";
 import { createIdentity } from "../../apps/api/src/auth";
@@ -167,8 +168,8 @@ const integration = describe.skipIf(!hasIsolatedDatabase)("SPEC-09 CFM on isolat
           INSERT INTO templates (id, property_id, kind, locale, variant, revision, status, subject_template, body_template, required_fields, approved_by, approved_at)
           VALUES (${id}::uuid, ${propertyId}::uuid, 'CFM', ${locale}, ${variant}, 2, 'APPROVED',
             ${`Synthetic ${variant} ${locale.toUpperCase()} · {{guestName}}`},
-            '<p>{{roomLabel}} · {{roomRateVnd}} · {{nights}}</p><p>{{services}}</p><p>{{bookingPolicy}}</p><p>{{paymentProfile}}</p><p>{{signature}}</p><p>{{invoiceInfo}}</p>',
-            '["guestName","roomLabel","roomRateVnd","services","signature","invoiceInfo"]'::jsonb, ${userId}, now())
+            '<p>{{roomLabel}} · {{roomRateVnd}} · {{nights}}</p><p>{{adultCount}} adults · {{childCountUnder12}} children under 12</p><p>{{specialRequest}}</p><p>{{services}}</p><p>{{bookingPolicy}}</p><p>{{paymentProfile}}</p><p>{{signature}}</p><p>{{invoiceInfo}}</p>',
+            '["guestName","roomLabel","roomRateVnd","adultCount","childCountUnder12","specialRequest","services","signature","invoiceInfo"]'::jsonb, ${userId}, now())
         `;
       }
     }
@@ -234,6 +235,18 @@ const integration = describe.skipIf(!hasIsolatedDatabase)("SPEC-09 CFM on isolat
     });
   }
 
+  function parseBooking(input: unknown, options: { cookie?: string; origin?: string } = {}) {
+    return app!.request("/api/cfm/parse", {
+      method: "POST",
+      headers: {
+        origin: options.origin ?? appOrigin,
+        ...(options.cookie === undefined ? {} : { cookie: options.cookie }),
+        "content-type": "application/json",
+      },
+      body: typeof input === "string" ? input : JSON.stringify(input),
+    });
+  }
+
   const baseRequest = (overrides: Record<string, unknown> = {}) => ({
     propertyId,
     locale: "en",
@@ -246,10 +259,92 @@ const integration = describe.skipIf(!hasIsolatedDatabase)("SPEC-09 CFM on isolat
       roomCode: "DLX",
       roomRateVnd: "7654321",
       services: [{ code: "BREAKFAST", quantity: 2 }],
+      adultCount: 2,
+      childCountUnder12: 1,
+      specialRequest: "Synthetic TEST-09 request",
       invoiceInfo: "Synthetic invoice info",
     },
     context: { policyTopicKeys: ["GENERAL_POLICY"] },
     ...overrides,
+  });
+
+  test("SPEC-12 S15: generation attempts are HMAC-keyed per user and capped at the configured window limit", async () => {
+    if (!database || !fixtureWriter) throw new Error("Synthetic SPEC-12 rate-limit database is unavailable.");
+    const syntheticUserId = `generation-limit-${suffix}`;
+    const limiter = createLoginRateLimiter(database.client, secret, {
+      maxGenerationAttempts: 2,
+      generationWindowSeconds: 60,
+    });
+    expect(await limiter.registerGenerationAttempt(syntheticUserId)).toEqual({ allowed: true, retryAfterSeconds: 0 });
+    expect(await limiter.registerGenerationAttempt(syntheticUserId)).toEqual({ allowed: true, retryAfterSeconds: 0 });
+    const blocked = await limiter.registerGenerationAttempt(syntheticUserId);
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.retryAfterSeconds).toBeGreaterThan(0);
+    const expectedHash = createHmac("sha256", secret).update(`generation:${syntheticUserId}`).digest("hex");
+    const [stored] = await fixtureWriter`
+      SELECT "scopeHash", attempts FROM auth_login_limits WHERE "scopeHash" = ${expectedHash}
+    ` as Array<{ scopeHash: string; attempts: number }>;
+    expect(stored).toEqual({ scopeHash: expectedHash, attempts: 3 });
+    expect(stored?.scopeHash).not.toContain(syntheticUserId);
+  });
+
+  test("T08-01/T08-03/T08-05/T08-08/T08-11: authenticated parse uses only the selected property's active code dictionary", async () => {
+    const line = [
+      "Mã booking: SYN-BOOKING-08",
+      "Tên khách: Synthetic Guest T08",
+      "Người lớn: 2",
+      "Trẻ dưới 12 tuổi: 1",
+      "Check-in: 02nd Feb 2027",
+      "Check-out: 05th Feb 2027",
+      "Số đêm: 3",
+      "Loại phòng: 2×DLX",
+      "Giá phòng: 8,765,432 VND/room/night",
+      "Dịch vụ: BREAKFAST x2",
+      "Tổng: 9,876,543 VND",
+    ].join(" | ");
+    const beforeAudits = await fixtureWriter!`SELECT count(*)::int AS count FROM audit_events` as Array<{ count: number }>;
+    expect((await parseBooking({ input: line, propertyId, locale: "en" })).status).toBe(401);
+    expect((await parseBooking({ input: line, propertyId, locale: "en" }, { cookie, origin: "https://invalid.example" })).status).toBe(403);
+
+    const response = await parseBooking({ input: line, propertyId, locale: "en" }, { cookie });
+    expect(response.status).toBe(200);
+    const result = await response.json() as {
+      readyForReview: boolean;
+      parsed: Record<string, unknown> & { services: Array<{ code: string; quantity: number | null }> };
+      issues: Array<{ code: string; field: string }>;
+    };
+    expect(result).toMatchObject({
+      readyForReview: true,
+      parsed: {
+        bookingCode: "SYN-BOOKING-08",
+        guestName: "Synthetic Guest T08",
+        adultCount: 2,
+        childCountUnder12: 1,
+        checkIn: "2027-02-02",
+        checkOut: "2027-02-05",
+        nights: 3,
+        roomCode: "DLX",
+        roomCount: 2,
+        roomRateVnd: "8765432",
+        totalAmountManual: "9876543",
+        services: [{ code: "BREAKFAST", quantity: 2 }],
+      },
+      issues: [],
+    });
+    expect("confirmationNo" in result.parsed).toBe(false);
+    expect(JSON.stringify(result)).not.toContain("120000");
+
+    const crossProperty = await parseBooking({ input: line, propertyId: emptyPropertyId, locale: "en" }, { cookie });
+    expect(crossProperty.status).toBe(200);
+    expect(await crossProperty.json()).toMatchObject({
+      readyForReview: false,
+      issues: expect.arrayContaining([expect.objectContaining({ code: "UNKNOWN_ROOM", field: "roomCode" })]),
+    });
+
+    const afterAudits = await fixtureWriter!`SELECT count(*)::int AS count FROM audit_events` as Array<{ count: number }>;
+    expect(Number(afterAudits[0]?.count)).toBe(Number(beforeAudits[0]?.count));
+    expect((await parseBooking("{" , { cookie })).status).toBe(400);
+    expect((await parseBooking(JSON.stringify({ input: "x".repeat(5_000), propertyId, locale: "en" }), { cookie })).status).toBe(413);
   });
 
   test("T09-08: empty property/catalog/template state is blocking, and anonymous or foreign-origin requests are rejected", async () => {
@@ -276,9 +371,11 @@ const integration = describe.skipIf(!hasIsolatedDatabase)("SPEC-09 CFM on isolat
         expect(result.ready).toBe(true);
         expect(result.subject).toContain(`${variant} ${locale.toUpperCase()}`);
         expect(result.html).toContain(locale === "en" ? "Synthetic Deluxe Room" : "Phòng tổng hợp");
-        expect(result.html).toContain("7654321");
-        expect(result.html).toContain("120000 VND / PER_PERSON · quantity 2");
-        expect(result.html).not.toContain("240000");
+        expect(result.html).toContain("7,654,321");
+        expect(result.html).toContain("2 adults · 1 children under 12");
+        expect(result.html).toContain("Synthetic TEST-09 request");
+        expect(result.html).toContain("120,000 VND / PER_PERSON · quantity 2");
+        expect(result.html).not.toContain("240,000");
         expect(result.revisions).toMatchObject({ template: { id: templateIds[`${locale}-${variant}`], revision: 2 }, services: [{ code: "BREAKFAST", id: expect.any(String), revision: 3 }] });
       }
     }

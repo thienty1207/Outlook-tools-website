@@ -7,6 +7,8 @@ export const templateFieldSchema = z.enum([
   "guestName",
   "confirmationNo",
   "pax",
+  "adultCount",
+  "childCountUnder12",
   "checkIn",
   "checkOut",
   "nights",
@@ -16,6 +18,10 @@ export const templateFieldSchema = z.enum([
   "services",
   "bookingPolicy",
   "paymentProfile",
+  "paymentBeneficiaryName",
+  "paymentAccountNo",
+  "paymentBankName",
+  "specialRequest",
   "invoiceInfo",
   "totalAmountManual",
   "signature",
@@ -81,7 +87,7 @@ export const templateTemplateCreateSchema = z.object({
   ...templateKeyShape,
   subjectTemplate: templateSubjectSchema,
   bodyTemplate: templateBodySchema,
-  requiredFields: z.array(templateFieldSchema).max(15).default([]).refine(
+  requiredFields: z.array(templateFieldSchema).max(25).default([]).refine(
     (fields) => new Set(fields).size === fields.length,
     "Required fields must be unique",
   ),
@@ -90,7 +96,7 @@ export const templateTemplateCreateSchema = z.object({
 export const templateTemplatePatchSchema = z.object({
   subjectTemplate: templateSubjectSchema.optional(),
   bodyTemplate: templateBodySchema.optional(),
-  requiredFields: z.array(templateFieldSchema).max(15).refine(
+  requiredFields: z.array(templateFieldSchema).max(25).refine(
     (fields) => new Set(fields).size === fields.length,
     "Required fields must be unique",
   ).optional(),
@@ -128,6 +134,9 @@ export const templateRenderRequestSchema = z.object({
   guestName: z.string().trim().min(1).max(200).optional(),
   confirmationNo: z.string().trim().min(1).max(120).optional(),
   pax: z.number().int().min(1).max(1_000).optional(),
+  adultCount: z.number().int().min(0).max(1_000).optional(),
+  childCountUnder12: z.number().int().min(0).max(1_000).optional(),
+  specialRequest: z.string().trim().min(1).max(1_000).optional(),
   checkIn: kbDateSchema.optional(),
   checkOut: kbDateSchema.optional(),
   roomTypeId: z.uuid().optional(),

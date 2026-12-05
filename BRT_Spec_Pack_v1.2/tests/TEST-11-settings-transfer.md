@@ -1,7 +1,7 @@
 # TEST-11 — Settings, import/export nghiệp vụ và audit
 
 **Linked spec:** [SPEC-11](../specs/SPEC-11-settings-transfer.md)  
-**Status:** NOT RUN — đây là test plan cho AI coding agent, chưa phải test code hay kết quả test.  
+**Status:** Automated T11-01–T11-06 **PASS** on isolated PostgreSQL; Settings E2E **PASS**. Production configuration remains owner-controlled.
 **Dependencies:** 03, 04, 05, 06
 **Test fixtures:** Synthetic business fixtures and test accounts are allowed only in isolated test environments. Database integration tests use real PostgreSQL; fixture rows are automatically cleaned. Never use real customer, personal, payment, or other sensitive data as test input. Test records must not enter production migrations/seeds, production UI, or release artifacts. Synthetic fixtures verify technical behavior; they do not certify owner approval of production business content.
 
@@ -22,6 +22,23 @@
 | T11-04 | INT | Import payload cố set APPROVED hoặc overwrite active | Chỉ draft hoặc reject; existing approved nguyên vẹn. |
 | T11-05 | INT | Apply cùng dataset hai lần | Không nhân bản; báo duplicate/idempotent. |
 | T11-06 | SEC | Editor gọi export/import, admin xem audit | Editor 403; audit metadata không bank values/payload. |
+
+## Actual execution — 2026-12-04
+
+| ID | Result | Evidence |
+|---|---|---|
+| T11-01 | PASS | Export test inspects the versioned snapshot and verifies payment profiles, signatures, identities, guest data and audit payload are excluded. |
+| T11-02 | PASS | PostgreSQL dry-run returns counts/issues without changing business row counts. |
+| T11-03 | PASS | Unknown fields and invalid/orphan references reject the whole request; transaction rollback leaves no partial rows. |
+| T11-04 | PASS | Approval-state and overwrite attempts do not replace the current approved configuration. |
+| T11-05 | PASS | Confirmed imports create DRAFT revisions; repeated apply is idempotent and records metadata only. |
+| T11-06 | PASS | Editor is denied transfer routes; administrator audit contains only allowlisted metadata. |
+| Settings E2E | PASS | Unconfigured state, non-PII property/locale preference, role visibility, export, validate-only and explicit-confirm UI passed in Playwright. |
+| Production owner approval | DEFERRED | Synthetic fixtures prove transfer behavior only. They do not approve real rates, templates, properties or policies. |
+
+Execution: `bun test tests/unit/settings-transfer.test.ts` — 5 passed / 15 assertions; `BRT_REQUIRE_SETTINGS_TRANSFER_TEST_DB=1 bun test tests/integration/settings-transfer.test.ts` — 9 passed / 59 assertions on disposable PostgreSQL 16; `bunx --bun playwright test tests/e2e/settings-transfer.spec.ts` — 1 passed. Full regression results are recorded in [SPEC-11 execution evidence](../../docs/execution/SPEC-11-2026-12-04.md).
+
+**Downstream note:** Round-tripping room/service aliases does not close SPEC-08 Reservation shorthand compatibility. T10-05 remains outside this test and is not satisfied by Settings E2E.
 
 ## Gate và evidence
 - Case automated phải assert kết quả, status, side effects, DB/state khi liên quan; test lỗi không chỉ happy path.

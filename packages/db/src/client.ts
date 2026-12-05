@@ -1,5 +1,5 @@
 import { SQL } from "bun";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
 import { user } from "./schema/auth";
 
@@ -17,7 +17,7 @@ export function createDatabase(connectionString: string) {
 export type AppDatabase = ReturnType<typeof createDatabase>["db"];
 
 export async function checkDatabase(db: AppDatabase): Promise<void> {
-  await db.execute(sql`select 1`);
+  await db.select({ id: user.id }).from(user).limit(0);
 }
 
 export async function isAuthUserDisabled(db: AppDatabase, userId: string): Promise<boolean> {

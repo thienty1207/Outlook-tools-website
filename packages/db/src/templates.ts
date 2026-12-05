@@ -195,7 +195,7 @@ export function createTemplateService(db: AppDatabase): TemplateServiceApi {
   return {
     async listAdminTemplates(query) {
       const where = and(
-        eq(templates.propertyId, query.propertyId),
+        or(eq(templates.propertyId, query.propertyId), isNull(templates.propertyId)),
         eq(templates.kind, query.kind),
         eq(templates.locale, query.locale),
         query.variant === undefined ? isNull(templates.variant) : eq(templates.variant, query.variant),

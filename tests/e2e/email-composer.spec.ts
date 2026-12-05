@@ -235,7 +235,8 @@ test("workspace home links directly to Email composer and Quick CFM", async ({ p
   await expect(page).toHaveURL("/cfm");
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
-  await expect(page.getByRole("status", { name: "Settings unavailable" })).toContainText("not configured");
+  await expect(page.getByRole("status", { name: "Administrator access required" })).toContainText("restricted to administrators");
+  await expect(page.getByRole("button", { name: "Export settings" })).toHaveCount(0);
 });
 
 test("T07-07/T07-08: favorite topics must still be current; empty properties stay unconfigured", async ({ page }) => {

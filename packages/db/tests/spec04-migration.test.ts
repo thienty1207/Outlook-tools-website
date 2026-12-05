@@ -169,5 +169,5 @@ test("T04 migration preserves existing schema-02 topic/revision/audit rows while
   }]);
   expect(columns).toEqual([{ column_name: "reason" }]);
   expect(migratedAliases).toEqual([{ locale: "en", normalized_aliases: ["legacy approved migration alias"] }]);
-  expect(Number(migrationCount[0]?.count)).toBe(6);
+  expect(Number(migrationCount[0]?.count)).toBe(7);
 });

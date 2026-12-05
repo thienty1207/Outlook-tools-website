@@ -168,6 +168,6 @@ test("T05 migration adds policy reference and preserves SPEC-02/03/04 catalog an
   }]);
   expect(room).toEqual([{ id: roomId, code: "TWIN-UPGRADE" }]);
   expect(policyColumn).toEqual([{ column_name: "policy_reference" }]);
-  expect(Number(migrationCount[0]?.count)).toBe(6);
+  expect(Number(migrationCount[0]?.count)).toBe(7);
   expect(auditAllowlist).toEqual([{ changed_fields: ["amount_vnd", "unit", "policy_reference"] }]);
 });

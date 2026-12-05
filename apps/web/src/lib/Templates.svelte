@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { parsePaymentProfileDetailsInput } from "./payment-details";
+  import { preferredWorkspaceLocale, preferredWorkspaceProperty } from "./workspace-preferences";
 
   type Role = "user" | "editor" | "admin";
   type Locale = "vi" | "en";
@@ -10,7 +11,7 @@
   type Property = { id: string; code: string; name: string };
   type TemplateRevision = {
     id: string;
-    propertyId: string;
+    propertyId: string | null;
     kind: Kind;
     locale: Locale;
     variant: Variant | null;
@@ -43,7 +44,7 @@
     revisions: { template: { id: string; revision: number }; paymentProfile: { id: string; revision: number } | null };
   };
 
-  let { role }: { role: Role } = $props();
+  let { role, userId }: { role: Role; userId: string } = $props();
   const isAdmin = $derived(role === "admin");
   let properties = $state<Property[]>([]);
   let propertyId = $state("");
@@ -122,7 +123,8 @@
         fetch("/api/me/signature", { credentials: "same-origin" }).then((response) => json<{ item: Signature | null }>(response)),
       ]);
       properties = propertyResult.items;
-      propertyId = properties[0]?.id ?? "";
+      propertyId = preferredWorkspaceProperty(properties, userId, properties[0]?.id ?? "");
+      locale = preferredWorkspaceLocale(userId, locale);
       if (signatureResult.item) {
         signature = { ...signatureResult.item };
         signatureExists = true;
@@ -435,7 +437,7 @@
     <section class="panel template-admin-panel" aria-labelledby="template-admin-title">
       <div class="panel-heading"><div class="panel-title-group"><span class="panel-icon" aria-hidden="true">A</span><div><h2 id="template-admin-title">Template revisions</h2><p>Only enter text and placeholders from an owner-approved source.</p></div></div><button class="button button-secondary" type="button" onclick={resetTemplateDraft}>New draft</button></div>
       {#if revisions.length === 0}<div class="panel-empty-state" role="status"><h3>No template revisions</h3><p>New production databases do not include sample templates.</p></div>{:else}
-        <div class="revision-list">{#each revisions as revision (revision.id)}<article class="revision-row"><div><strong>{revision.kind}{revision.variant ? ` · ${revision.variant}` : ""} · {revision.locale}</strong><span>Revision {revision.revision} · {revision.status}</span></div><div class="revision-actions">{#if revision.status === "DRAFT"}<button class="button button-secondary" type="button" onclick={() => editTemplate(revision)}>Edit draft</button><button class="button button-secondary" type="button" onclick={() => void templateAction(revision, "approve")} disabled={!approvalReason.trim()}>Approve</button>{:else if revision.status === "APPROVED"}<button class="button button-secondary" type="button" onclick={() => void templateAction(revision, "retire")} disabled={!approvalReason.trim()}>Retire</button>{/if}</div></article>{/each}</div>
+        <div class="revision-list">{#each revisions as revision (revision.id)}<article class="revision-row"><div><strong>{revision.kind}{revision.variant ? ` · ${revision.variant}` : ""} · {revision.locale}{revision.propertyId === null ? " · Global" : ""}</strong><span>Revision {revision.revision} · {revision.status}</span></div><div class="revision-actions">{#if revision.status === "DRAFT"}<button class="button button-secondary" type="button" onclick={() => editTemplate(revision)}>Edit draft</button><button class="button button-secondary" type="button" onclick={() => void templateAction(revision, "approve")} disabled={!approvalReason.trim()}>Approve</button>{:else if revision.status === "APPROVED"}<button class="button button-secondary" type="button" onclick={() => void templateAction(revision, "retire")} disabled={!approvalReason.trim()}>Retire</button>{/if}</div></article>{/each}</div>
       {/if}
       <form class="template-admin-form" onsubmit={saveTemplate}>
         <h3>{templateDraftId ? "Edit draft" : "Create template draft"}</h3>
@@ -454,7 +456,7 @@
       {/if}
       <form class="template-admin-form" onsubmit={savePaymentProfile}>
         <h3>{paymentDraftId ? "Edit payment draft" : "Create payment profile draft"}</h3>
-        <div class="field-group templates-wide"><label for="payment-details">Owner-approved details (JSON fields)</label><textarea id="payment-details" bind:value={paymentDetailsText} maxlength="5000" autocomplete="off"></textarea></div>
+        <div class="field-group templates-wide"><label for="payment-details">Owner-approved details (JSON fields)</label><textarea id="payment-details" bind:value={paymentDetailsText} maxlength="5000" autocomplete="off"></textarea><span class="field-hint">The new confirmation forms use optional keys beneficiaryName, accountNo and bankName for bank profile details. The Details row displays the booking confirmation number. Enter only owner-approved account values.</span></div>
         <div class="field-group"><label for="payment-effective-from">Effective from</label><input id="payment-effective-from" type="date" bind:value={paymentEffectiveFrom} required /></div>
         <div class="field-group"><label for="payment-effective-to">Effective until (exclusive)</label><input id="payment-effective-to" type="date" bind:value={paymentEffectiveTo} /></div>
         <div class="field-group templates-wide"><label for="payment-reason">Reason for this payment-profile change</label><textarea id="payment-reason" bind:value={paymentReason} maxlength="500" required></textarea><span class="field-hint">Do not enter account numbers or payment instructions here.</span></div>

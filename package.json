@@ -21,10 +21,10 @@
     "test:unit": "bun test tests/unit apps/api/tests packages/contracts/src/identity.test.ts packages/db/tests/schema-source.test.ts",
     "test:integration": "bun run --filter @brt/web build && bun test tests/integration",
     "test:identity": "BRT_REQUIRE_IDENTITY_TEST_DB=1 bun test ./tests/integration/identity.test.ts",
-    "test:database": "bun test packages/db/tests/schema-migration.test.ts packages/db/tests/spec03-migration.test.ts packages/db/tests/spec04-migration.test.ts packages/db/tests/spec05-migration.test.ts packages/db/tests/spec06-migration.test.ts packages/db/tests/spec07-migration.test.ts packages/db/tests/email-favorites.test.ts",
+    "test:database": "bun test packages/db/tests/schema-migration.test.ts packages/db/tests/spec03-migration.test.ts packages/db/tests/spec04-migration.test.ts packages/db/tests/spec05-migration.test.ts packages/db/tests/spec06-migration.test.ts packages/db/tests/spec07-migration.test.ts packages/db/tests/spec11-migration.test.ts packages/db/tests/email-favorites.test.ts",
     "auth:provision-initial-admin": "bun run --filter @brt/api auth:provision-initial-admin",
     "test:e2e": "bun run test:database && bun run test:e2e:browser",
-    "test:e2e:browser": "bun run build && bun test tests/e2e/foundation.test.ts && bunx --bun playwright test",
+    "test:e2e:browser": "bun run build && bun test tests/e2e/foundation.test.ts && bun tests/e2e/prepare-test-db.ts && bunx --bun playwright test",
     "db:migrate": "bun run --filter @brt/db migrate"
   },
   "devDependencies": {

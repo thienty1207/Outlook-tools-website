@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { AlertCircle, CheckCircle2, FileText, Plus, RefreshCw, Trash2 } from "@lucide/svelte";
   import { copyOutlookBody, copyOutlookSubject, plainTextToSafeHtml } from "./outlook-clipboard";
+  import { preferredWorkspaceLocale, preferredWorkspaceProperty } from "./workspace-preferences";
 
   type Locale = "vi" | "en";
   type Variant = "RESORT" | "VILLA";
@@ -37,7 +38,26 @@
     issues: Issue[];
   };
   type SelectedService = { key: string; code: string; quantity: string };
+  type BookingLineResult = {
+    parsed: {
+      bookingCode: string | null;
+      guestName: string | null;
+      adultCount: number | null;
+      childCountUnder12: number | null;
+      checkIn: string | null;
+      checkOut: string | null;
+      nights: number | null;
+      roomCode: string | null;
+      roomCount: number | null;
+      roomRateVnd: string | null;
+      totalAmountManual: string | null;
+      services: Array<{ code: string; quantity: number | null }>;
+    };
+    issues: Array<{ code: string; field: string; message: string; blocking: boolean }>;
+    readyForReview: boolean;
+  };
 
+  let { userId }: { userId: string } = $props();
   let properties = $state<Property[]>([]);
   let propertiesLoading = $state(true);
   let propertiesError = $state("");
@@ -66,7 +86,9 @@
   let roomCode = $state("");
   let roomCount = $state("");
   let roomRateVnd = $state("");
-  let pax = $state("");
+  let adultCount = $state("");
+  let childCountUnder12 = $state("");
+  let specialRequest = $state("");
   let confirmationNo = $state("");
   let totalAmountManual = $state("");
   let invoiceInfo = $state("");
@@ -77,6 +99,12 @@
   let serviceToAdd = $state("");
   let serviceQuantity = $state("");
   let selectedServices = $state<SelectedService[]>([]);
+
+  let bookingLine = $state("");
+  let bookingLineBusy = $state(false);
+  let bookingLineError = $state("");
+  let bookingLineResult = $state<BookingLineResult | null>(null);
+  let bookingLineRequestId = 0;
 
   let preview = $state<Preview | null>(null);
   let previewSubject = $state("");
@@ -91,13 +119,14 @@
   const validStay = $derived(Boolean(checkIn && checkOut && checkOut > checkIn));
   const validRate = $derived(/^[1-9][0-9]{0,12}$/.test(roomRateVnd) && BigInt(roomRateVnd || "0") <= 1_000_000_000_000n);
   const validRoomCount = $derived(optionalIntegerIsValid(roomCount, 1, 1_000));
-  const validPax = $derived(optionalIntegerIsValid(pax, 1, 1_000));
+  const validAdultCount = $derived(optionalIntegerIsValid(adultCount, 0, 1_000));
+  const validChildCount = $derived(optionalIntegerIsValid(childCountUnder12, 0, 1_000));
   const validChildAge = $derived(optionalIntegerIsValid(childAge, 0, 120));
   const validServiceQuantity = $derived(optionalIntegerIsValid(serviceQuantity, 1, 1_000));
   const scopeSelected = $derived(Boolean(propertyId && locale && variant && asOf));
   const configured = $derived(Boolean(scopeSelected && templateConfigured && roomsLoaded && rooms.length > 0));
   const canGenerate = $derived(Boolean(
-    configured && selectedPolicyKeys.length > 0 && validStay && validRate && validRoomCount && validPax && validChildAge && guestName.trim() && roomCode && servicesLoaded
+    configured && selectedPolicyKeys.length > 0 && validStay && validRate && validRoomCount && validAdultCount && validChildCount && validChildAge && guestName.trim() && roomCode && servicesLoaded
     && !scopeLoading && !servicesLoading && !generateBusy,
   ));
   const cfmReadyToCopy = $derived(Boolean(preview?.ready && !generateBusy && !clipboardBusy));
@@ -141,6 +170,8 @@
       if (!response.ok) throw new Error("properties-unavailable");
       const result = await response.json() as { items: Property[] };
       properties = result.items;
+      propertyId = preferredWorkspaceProperty(properties, userId, propertyId);
+      locale = preferredWorkspaceLocale(userId, "");
     } catch {
       propertiesError = "Properties could not be loaded. Check the connection and try again.";
     } finally {
@@ -150,6 +181,10 @@
 
   function scopeChanged(change: "property" | "locale" | "variant" | "asOf") {
     invalidatePreview();
+    bookingLineRequestId += 1;
+    bookingLineResult = null;
+    bookingLineError = "";
+    bookingLineBusy = false;
     templateUsesManualTotal = false;
     if (change === "property" || change === "locale" || change === "variant") totalAmountManual = "";
     if (change === "property" || change === "locale") {
@@ -290,6 +325,66 @@
     if (validStay && propertyId && locale && asOf) void loadServices();
   }
 
+  async function parseBookingLine() {
+    if (!propertyId || !locale || !bookingLine.trim()) return;
+    const requestId = ++bookingLineRequestId;
+    bookingLineBusy = true;
+    bookingLineError = "";
+    bookingLineResult = null;
+    try {
+      const response = await fetch("/api/cfm/parse", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({ input: bookingLine, propertyId, locale }),
+      });
+      if (requestId !== bookingLineRequestId) return;
+      if (!response.ok) throw new Error("parse-unavailable");
+      bookingLineResult = await response.json() as BookingLineResult;
+    } catch {
+      if (requestId === bookingLineRequestId) bookingLineError = "Booking line could not be parsed. Check the format and try again.";
+    } finally {
+      if (requestId === bookingLineRequestId) bookingLineBusy = false;
+    }
+  }
+
+  function bookingLineChanged() {
+    bookingLineRequestId += 1;
+    bookingLineResult = null;
+    bookingLineError = "";
+    bookingLineBusy = false;
+  }
+
+  function applyParsedBookingLine() {
+    if (!bookingLineResult) return;
+    const { parsed } = bookingLineResult;
+    guestName = parsed.guestName ?? "";
+    adultCount = parsed.adultCount === null ? "" : String(parsed.adultCount);
+    childCountUnder12 = parsed.childCountUnder12 === null ? "" : String(parsed.childCountUnder12);
+    checkIn = parsed.checkIn ?? "";
+    checkOut = parsed.checkOut ?? "";
+    roomCode = parsed.roomCode ?? "";
+    roomCount = parsed.roomCount === null ? "" : String(parsed.roomCount);
+    roomRateVnd = parsed.roomRateVnd ?? "";
+    totalAmountManual = parsed.totalAmountManual ?? "";
+    confirmationNo = "";
+    specialRequest = "";
+    invoiceInfo = "";
+    childAge = "";
+    bookingChannel = "";
+    paymentMethod = "";
+    selectedPolicyKeys = [];
+    serviceCodeContext = "";
+    datesChanged();
+    selectedServices = parsed.services.map((service) => ({
+      key: crypto.randomUUID(),
+      code: service.code,
+      quantity: service.quantity === null ? "" : String(service.quantity),
+    }));
+    const uniqueServices = [...new Set(parsed.services.map(({ code }) => code))];
+    if (uniqueServices.length === 1) serviceCodeContext = uniqueServices[0]!;
+  }
+
   function togglePolicy(topicKey: string) {
     selectedPolicyKeys = selectedPolicyKeys.includes(topicKey)
       ? selectedPolicyKeys.filter((key) => key !== topicKey)
@@ -339,7 +434,9 @@
           ...(service.quantity ? { quantity: Number(service.quantity) } : {}),
         })),
         ...(roomCount.trim() ? { roomCount: optionalNumber(roomCount) } : {}),
-        ...(pax.trim() ? { pax: optionalNumber(pax) } : {}),
+        ...(adultCount.trim() ? { adultCount: optionalNumber(adultCount) } : {}),
+        ...(childCountUnder12.trim() ? { childCountUnder12: optionalNumber(childCountUnder12) } : {}),
+        ...(specialRequest.trim() ? { specialRequest: specialRequest.trim() } : {}),
         ...(confirmationNo.trim() ? { confirmationNo: confirmationNo.trim() } : {}),
         ...(templateUsesManualTotal && totalAmountManual.trim() ? { totalAmountManual } : {}),
         ...(invoiceInfo.trim() ? { invoiceInfo: invoiceInfo.trim() } : {}),
@@ -474,7 +571,7 @@
   <div class="cfm-layout">
     <section class="panel cfm-form-panel" aria-labelledby="cfm-form-heading">
       <div class="panel-heading">
-        <div class="panel-title-group"><span class="panel-icon" aria-hidden="true"><FileText size={17} /></span><div><h2 id="cfm-form-heading">Booking details</h2><p>All fields start blank. No booking line is parsed until its format is approved.</p></div></div>
+        <div class="panel-title-group"><span class="panel-icon" aria-hidden="true"><FileText size={17} /></span><div><h2 id="cfm-form-heading">Booking details</h2><p>Enter booking information, then review every parsed field before generating a CFM.</p></div></div>
       </div>
 
       <div class="cfm-scope-grid">
@@ -495,6 +592,17 @@
         <div class="inline-state" role="status">Select a property, language, CFM variant and applicable date to load approved sources.</div>
       {/if}
 
+      <div class="cfm-section-heading"><h3>Parse booking line</h3><p>Use one line with labelled fields separated by |. Keep this order: booking code, guest name, adults, children under 12, check-in, check-out, nights, room type, room rate, services or surcharges, total.</p></div>
+      <p class="field-hint cfm-service-hint">Use the selected language's full-year date format. Room quantities use <code>N × room code</code>; service quantities use <code>service code xN</code> or <code>N x service code</code>. Enter the confirmed room rate with <code>VND/room/night</code>. BRT keeps the booking code for reference; enter the CFM confirmation number separately.</p>
+      <div class="field-group cfm-wide-field"><label for="cfm-booking-line">Booking line</label><textarea id="cfm-booking-line" rows="4" maxlength="500" value={bookingLine} oninput={(event) => { bookingLine = event.currentTarget.value; bookingLineChanged(); }} disabled={!propertyId || !locale} aria-describedby="cfm-booking-line-hint"></textarea><span id="cfm-booking-line-hint" class="field-hint">Maximum 500 characters. Parsed content stays in this page and is cleared when you leave or change scope.</span></div>
+      <div class="cfm-form-actions"><button class="button button-secondary" type="button" onclick={() => void parseBookingLine()} disabled={!propertyId || !locale || !bookingLine.trim() || bookingLineBusy}>{#if bookingLineBusy}<span class="spinner" aria-hidden="true"></span>Parsing…{:else}Parse booking line{/if}</button></div>
+      {#if bookingLineError}<p class="form-error" role="alert">{bookingLineError}</p>{/if}
+      {#if bookingLineResult}
+        <div class="inline-state" data-testid="booking-parse-status" role="status">{bookingLineResult.readyForReview ? "Booking fields are ready for review." : "Review the parsed fields and resolve the listed issues."}{#if bookingLineResult.parsed.bookingCode}<p data-testid="parsed-booking-code">Booking code for reference: {bookingLineResult.parsed.bookingCode}. Enter the CFM confirmation number separately.</p>{/if}</div>
+        {#if bookingLineResult.issues.length > 0}<div class="cfm-issue-list" data-testid="booking-parse-issues" role="alert"><h3>Booking line issues</h3>{#each bookingLineResult.issues as item, index (`${item.code}-${item.field}-${index}`)}<p><AlertCircle size={15} aria-hidden="true" />{item.message}</p>{/each}</div>{/if}
+        <div class="cfm-form-actions"><button class="button button-secondary" type="button" onclick={applyParsedBookingLine} disabled={bookingLineResult.issues.some((item) => item.code === "INVALID_FORMAT" && item.field === "services")}>Apply parsed fields for review</button></div>
+      {/if}
+
       <div class="cfm-section-heading"><h3>Stay and room</h3><p>Room rate is entered by staff and is never calculated.</p></div>
       <div class="cfm-form-grid">
         <div class="field-group"><label for="cfm-guest">Guest name</label><input id="cfm-guest" value={guestName} maxlength="200" autocomplete="off" oninput={(event) => { guestName = event.currentTarget.value; fieldChanged(); }} /></div>
@@ -504,7 +612,8 @@
         <div class="field-group"><label for="cfm-room">Room</label><select id="cfm-room" value={roomCode} onchange={(event) => { roomCode = event.currentTarget.value; fieldChanged(); }} disabled={!roomsLoaded || rooms.length === 0}><option value="">Select room</option>{#each rooms as room (room.id)}<option value={room.code}>{room.code} · {room.label}</option>{/each}</select></div>
         <div class="field-group"><label for="cfm-room-count">Room count</label><input id="cfm-room-count" type="number" min="1" max="1000" value={roomCount} aria-invalid={Boolean(roomCount.trim()) && !validRoomCount} oninput={(event) => { roomCount = event.currentTarget.value; fieldChanged(); }} />{#if roomCount.trim() && !validRoomCount}<span class="field-error" role="alert">Room count must be a whole number between 1 and 1,000.</span>{/if}</div>
         <div class="field-group"><label for="cfm-room-rate">Room rate (VND, entered by staff)</label><input id="cfm-room-rate" value={roomRateVnd} inputmode="numeric" autocomplete="off" oninput={(event) => { roomRateVnd = event.currentTarget.value; fieldChanged(); }} /><span class="field-hint">Enter the confirmed rate as a whole VND amount. BRT will not calculate a room or stay total.</span></div>
-        <div class="field-group"><label for="cfm-pax">Guest count</label><input id="cfm-pax" type="number" min="1" max="1000" value={pax} aria-invalid={Boolean(pax.trim()) && !validPax} oninput={(event) => { pax = event.currentTarget.value; fieldChanged(); }} />{#if pax.trim() && !validPax}<span class="field-error" role="alert">Guest count must be a whole number between 1 and 1,000.</span>{/if}</div>
+        <div class="field-group"><label for="cfm-adult-count">Adults</label><input id="cfm-adult-count" type="number" min="0" max="1000" value={adultCount} aria-invalid={Boolean(adultCount.trim()) && !validAdultCount} oninput={(event) => { adultCount = event.currentTarget.value; fieldChanged(); }} />{#if adultCount.trim() && !validAdultCount}<span class="field-error" role="alert">Adult count must be a whole number from 0 to 1,000.</span>{/if}</div>
+        <div class="field-group"><label for="cfm-child-count">Children under 12</label><input id="cfm-child-count" type="number" min="0" max="1000" value={childCountUnder12} aria-invalid={Boolean(childCountUnder12.trim()) && !validChildCount} oninput={(event) => { childCountUnder12 = event.currentTarget.value; fieldChanged(); }} />{#if childCountUnder12.trim() && !validChildCount}<span class="field-error" role="alert">Child count must be a whole number from 0 to 1,000.</span>{/if}</div>
       </div>
 
       <div class="cfm-section-heading"><h3>Services</h3><p>Approved service rates show their unit. Quantity is kept as entered; no total is calculated.</p></div>
@@ -555,6 +664,7 @@
       <div class="cfm-form-grid">
         {#if templateUsesManualTotal}<div class="field-group"><label for="cfm-total">Manual total (VND)</label><input id="cfm-total" value={totalAmountManual} inputmode="numeric" autocomplete="off" oninput={(event) => { totalAmountManual = event.currentTarget.value; fieldChanged(); }} /></div>{/if}
         <div class="field-group cfm-wide-field"><label for="cfm-invoice">Invoice information</label><input id="cfm-invoice" value={invoiceInfo} maxlength="1000" autocomplete="off" oninput={(event) => { invoiceInfo = event.currentTarget.value; fieldChanged(); }} /></div>
+        <div class="field-group cfm-wide-field"><label for="cfm-special-request">Special request</label><textarea id="cfm-special-request" value={specialRequest} maxlength="1000" oninput={(event) => { specialRequest = event.currentTarget.value; fieldChanged(); }}></textarea></div>
       </div>
 
       {#if generateIssues.length > 0}

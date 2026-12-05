@@ -2,6 +2,7 @@
   import { BookOpen, Check, Clock3, FilePlus2, Search, ShieldCheck, X } from "@lucide/svelte";
   import { onMount } from "svelte";
   import { SvelteURLSearchParams } from "svelte/reactivity";
+  import { preferredWorkspaceLocale, preferredWorkspaceProperty } from "./workspace-preferences";
 
   type Role = "user" | "editor" | "admin";
   type Locale = "vi" | "en";
@@ -51,7 +52,7 @@
     aliasesEn: string;
   };
 
-  let { role }: { role: Role } = $props();
+  let { role, userId }: { role: Role; userId: string } = $props();
   const canEdit = $derived(role === "editor" || role === "admin");
   const isAdmin = $derived(role === "admin");
 
@@ -121,6 +122,8 @@
       const response = await fetch("/api/kb/properties", { credentials: "same-origin", headers: { accept: "application/json" } });
       const result = await readJson<{ items: Property[] }>(response);
       properties = result.items;
+      selectedPropertyId = preferredWorkspaceProperty(properties, userId, selectedPropertyId);
+      selectedLocale = preferredWorkspaceLocale(userId, selectedLocale);
       if (canEdit && selectedPropertyId) {
         await Promise.all([loadRevisions(), loadServiceCodes()]);
       }

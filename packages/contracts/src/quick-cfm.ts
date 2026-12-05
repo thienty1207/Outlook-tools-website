@@ -26,6 +26,9 @@ const quickCfmBookingSchema = z.object({
   services: z.array(serviceSelectionSchema).max(20),
   confirmationNo: z.string().trim().min(1).max(120).optional(),
   pax: z.number().int().min(1).max(1_000).optional(),
+  adultCount: z.number().int().min(0).max(1_000).optional(),
+  childCountUnder12: z.number().int().min(0).max(1_000).optional(),
+  specialRequest: z.string().trim().min(1).max(1_000).optional(),
   totalAmountManual: positiveIntegerVndSchema.optional(),
   invoiceInfo: z.string().trim().min(1).max(1_000).optional(),
 }).strict();

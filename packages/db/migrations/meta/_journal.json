@@ -43,6 +43,13 @@
       "when": 1796124600004,
       "tag": "0006_spec07_email_favorites",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796124600005,
+      "tag": "0007_spec11_settings_transfer",
+      "breakpoints": true
     }
   ]
 }

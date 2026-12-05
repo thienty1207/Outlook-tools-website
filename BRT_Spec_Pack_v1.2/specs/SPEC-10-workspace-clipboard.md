@@ -23,3 +23,7 @@
 - Bỏ generation response cũ nếu người dùng đổi booking/context khi Generate đang chạy, để preview và clipboard không trở lại với thông tin cũ.
 - Chạy TEST-10, ghi evidence từng case và blocker; T10-05 là gate manual trên Windows/Outlook, không đánh dấu PASS khi chưa thử thực tế.
 - Không regress SPEC đã hoàn thành; không commit secret, PII, bank data hoặc generated guest documents.
+
+### Ảnh hưởng tới nghiệm thu downstream
+- Browser Clipboard API tests verify only Chromium behavior. They do not close Windows/Outlook paste compatibility.
+- SPEC-12 T12-06 clipboard/privacy acceptance and SPEC-13 T13-09 production release approval stay DEFERRED until T10-05 is run on the intended Outlook client and the remaining owner/proxy/backup reviews are complete.

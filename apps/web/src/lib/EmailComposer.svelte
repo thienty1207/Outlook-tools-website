@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { AlertCircle, Check, ChevronDown, FileText, Heart, Mail, Plus, RefreshCw, Search, X } from "@lucide/svelte";
   import { copyOutlookBody, copyOutlookSubject, plainTextToSafeHtml } from "./outlook-clipboard";
+  import { preferredWorkspaceLocale, preferredWorkspaceProperty } from "./workspace-preferences";
 
   type Locale = "vi" | "en";
   type Property = { id: string; code: string; name: string };
@@ -97,6 +98,7 @@
     employeeEnteredPriceVnd: "Employee-entered amount (VND)",
   };
 
+  let { userId }: { userId: string } = $props();
   let properties = $state<Property[]>([]);
   let propertiesLoading = $state(true);
   let propertiesError = $state("");
@@ -170,6 +172,9 @@
       if (!response.ok) throw new Error("properties-unavailable");
       const result = await response.json() as { items: Property[] };
       properties = result.items;
+      propertyId = preferredWorkspaceProperty(properties, userId, propertyId);
+      locale = preferredWorkspaceLocale(userId, locale);
+      if (propertyId) await loadScopeData();
     } catch {
       propertiesError = "Properties could not be loaded. Check the connection and retry.";
     } finally {

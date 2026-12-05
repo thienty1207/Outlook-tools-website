@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { checkDatabase, createDatabase } from "@brt/db";
-import { createCatalogService, createEmailFavoritesService, createKnowledgeBaseService, createTemplateService } from "@brt/db";
+import { createCatalogService, createEmailFavoritesService, createKnowledgeBaseService, createSettingsTransferService, createTemplateService } from "@brt/db";
 import { createAdminAccountService } from "./admin-accounts";
 import { createIdentity } from "./auth";
 import { createLoginRateLimiter } from "./login-rate-limiter";
@@ -24,14 +24,17 @@ export function startApi(environment: AppEnvironment = parseEnvironment()) {
   const catalog = createCatalogService(database.db);
   const templates = createTemplateService(database.db);
   const emailFavorites = createEmailFavoritesService(database.db);
+  const settingsTransfer = createSettingsTransferService(database.client);
   const socketAddresses = new WeakMap<Request, string | undefined>();
   const app = createApp({
     auth,
+    isProduction: environment.APP_ENV === "production",
     adminAccounts,
     knowledgeBase,
     catalog,
     templates,
     emailFavorites,
+    settingsTransfer,
     appOrigin: environment.APP_ORIGIN,
     getClientAddress: (request) =>
       resolveClientAddress(request, socketAddresses.get(request), trustedProxyAddresses),

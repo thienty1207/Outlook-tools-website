@@ -213,5 +213,5 @@ test.skipIf(!hasIsolatedPostgres)("SPEC-07 migration creates empty favorite tabl
   expect(Number(removedFavorites[0]?.count)).toBe(0);
 
   const migrationCount = await connection`SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations` as Array<{ count: number }>;
-  expect(Number(migrationCount[0]?.count)).toBe(6);
+  expect(Number(migrationCount[0]?.count)).toBe(7);
 });

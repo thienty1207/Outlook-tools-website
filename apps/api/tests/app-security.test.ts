@@ -28,6 +28,54 @@ describe("API Origin guard", () => {
   });
 });
 
+describe("response privacy and browser security headers", () => {
+  const app = createApp({ checkDatabase: async () => undefined, appOrigin: trustedOrigin });
+
+  test("applies no-referrer, CSP, frame denial, and no-store on API errors and the static shell", async () => {
+    const apiError = await app.request("/api/unknown");
+    expect(apiError.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(apiError.headers.get("x-frame-options")).toBe("DENY");
+    expect(apiError.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(apiError.headers.get("cache-control")).toBe("no-store");
+    const apiCsp = apiError.headers.get("content-security-policy") ?? "";
+    expect(apiCsp).toContain("default-src 'self'");
+    expect(apiCsp).toContain("frame-ancestors 'none'");
+    expect(apiCsp).not.toContain("unsafe-eval");
+
+    const shell = await app.request("/cfm", { headers: { accept: "text/html" } });
+    expect(shell.status).toBe(200);
+    expect(shell.headers.get("cache-control")).toBe("no-store");
+    expect(shell.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(shell.headers.get("x-frame-options")).toBe("DENY");
+    expect(shell.headers.get("content-security-policy")).toBe(apiError.headers.get("content-security-policy"));
+  });
+
+  test("sends HSTS only for production configured with an HTTPS app origin", async () => {
+    const secureProduction = createApp({
+      checkDatabase: async () => undefined,
+      appOrigin: "https://brt.example.invalid",
+      isProduction: true,
+    });
+    const insecureProduction = createApp({
+      checkDatabase: async () => undefined,
+      appOrigin: "http://127.0.0.1:5173",
+      isProduction: true,
+    });
+    const secureTest = createApp({
+      checkDatabase: async () => undefined,
+      appOrigin: "https://brt.example.invalid",
+      isProduction: false,
+    });
+
+    const secureResponse = await secureProduction.request("/api/health/live");
+    const insecureResponse = await insecureProduction.request("/api/health/live");
+    const testResponse = await secureTest.request("/api/health/live");
+    expect(secureResponse.headers.get("strict-transport-security")).toBe("max-age=31536000");
+    expect(insecureResponse.headers.get("strict-transport-security")).toBeNull();
+    expect(testResponse.headers.get("strict-transport-security")).toBeNull();
+  });
+});
+
 describe("login request preflight", () => {
   const origin = trustedOrigin;
   const headers = { origin, "content-type": "application/json" };
@@ -158,5 +206,37 @@ describe("login request preflight", () => {
     expect(response.status).toBe(503);
     expect(await response.text()).not.toContain("synthetic-proxy-detail");
     expect(limiterCalls).toBe(0);
+  });
+});
+
+describe("per-user generation rate limits", () => {
+  test("limits CFM and email generation before request parsing", async () => {
+    const userIds: string[] = [];
+    const app = createApp({
+      checkDatabase: async () => undefined,
+      appOrigin: trustedOrigin,
+      auth: {
+        handler: async () => Response.json({ ok: true }),
+        api: { getSession: async () => ({ user: { id: "synthetic-generation-user", name: "Synthetic User", role: "user" } }) },
+      } as unknown as Identity,
+      generationRateLimiter: {
+        registerGenerationAttempt: async (userId) => {
+          userIds.push(userId);
+          return { allowed: false, retryAfterSeconds: 37 };
+        },
+      },
+    });
+
+    for (const path of ["/api/cfm/generate", "/api/email/generate"]) {
+      const response = await app.request(path, {
+        method: "POST",
+        headers: { origin: trustedOrigin, "content-type": "application/json" },
+        body: "not parsed when blocked",
+      });
+      expect(response.status).toBe(429);
+      expect(response.headers.get("retry-after")).toBe("37");
+      expect(await response.json()).toMatchObject({ error: { code: "RATE_LIMITED" } });
+    }
+    expect(userIds).toEqual(["synthetic-generation-user", "synthetic-generation-user"]);
   });
 });

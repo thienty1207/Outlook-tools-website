@@ -39,8 +39,8 @@ test.beforeAll(async () => {
     await fixtureWriter`
       INSERT INTO templates (id, property_id, kind, locale, variant, revision, status, subject_template, body_template, required_fields, approved_by, approved_at) VALUES
         (${templateId}::uuid, ${propertyId}::uuid, 'CFM', 'en', 'RESORT', 1, 'APPROVED', 'Synthetic CFM · {{guestName}}',
-          '<table><tbody><tr><th>Guest</th><td>{{guestName}}</td><td>{{roomLabel}}</td></tr><tr><th>Rate</th><td>{{roomRateVnd}}</td><td>{{nights}}</td></tr></tbody></table><p>{{services}} · Phòng tổng hợp · Bữa sáng</p><p>{{signature}}</p><script>window.__templateScriptRan = true</script><img src="https://clipboard-test.invalid/pixel" onerror="window.__templateImageRan = true">',
-          '["guestName", "roomLabel", "roomRateVnd", "services", "bookingPolicy", "signature"]'::jsonb, ${identities.users[0]!.id}, now()),
+          '<table><tbody><tr><th>Guest</th><td>{{guestName}}</td><td>{{roomLabel}}</td></tr><tr><th>Guests</th><td>{{adultCount}} adults · {{childCountUnder12}} children under 12</td></tr><tr><th>Special request</th><td>{{specialRequest}}</td></tr><tr><th>Rate</th><td>{{roomRateVnd}}</td><td>{{nights}}</td></tr></tbody></table><p>{{services}} · Phòng tổng hợp · Bữa sáng</p><p>{{signature}}</p><script>window.__templateScriptRan = true</script><img src="https://clipboard-test.invalid/pixel" onerror="window.__templateImageRan = true">',
+          '["guestName", "roomLabel", "roomRateVnd", "adultCount", "childCountUnder12", "specialRequest", "services", "bookingPolicy", "signature"]'::jsonb, ${identities.users[0]!.id}, now()),
         (${crypto.randomUUID()}::uuid, ${propertyId}::uuid, 'CFM', 'en', 'VILLA', 1, 'APPROVED', 'Synthetic Villa CFM · {{guestName}}',
           '<p>{{guestName}} · {{roomLabel}} · {{roomRateVnd}} · {{nights}}</p><p>{{totalAmountManual}}</p><p>{{services}}</p><p>{{signature}}</p>',
           '["guestName", "roomLabel", "roomRateVnd", "services", "bookingPolicy", "signature", "totalAmountManual"]'::jsonb, ${identities.users[0]!.id}, now())
@@ -115,6 +115,9 @@ async function generateClipboardPreview(page: import("@playwright/test").Page, g
   await page.getByLabel("CFM variant").selectOption(variant);
   await page.getByLabel("Applicable date").fill("2031-04-01");
   await page.getByLabel("Guest name").fill(guestName);
+  await page.getByLabel("Adults").fill("2");
+  await page.getByLabel("Children under 12").fill("0");
+  await page.getByLabel("Special request").fill("Synthetic test request");
   await page.getByLabel("Check-in").fill("2031-04-10");
   await page.getByLabel("Check-out").fill("2031-04-12");
   await page.getByLabel("Room", { exact: true }).selectOption("DLX");
@@ -126,6 +129,59 @@ async function generateClipboardPreview(page: import("@playwright/test").Page, g
   await page.getByRole("button", { name: "Generate preview" }).click();
   await expect(page.getByLabel("Preview subject")).toHaveValue(`${variant === "VILLA" ? "Synthetic Villa CFM" : "Synthetic CFM"} · ${guestName}`);
 }
+
+test("T08-01/T08-03/T08-09/T09-01P: staff can review parsed fields without mapping booking code to confirmation number", async ({ page }) => {
+  await logIn(page);
+  await page.getByLabel("Property").selectOption(propertyId);
+  await page.getByLabel("Language").selectOption("en");
+  await page.getByLabel("CFM variant").selectOption("RESORT");
+  await page.getByLabel("Applicable date").fill("2031-04-01");
+  const line = [
+    "Booking code: SYN-BOOKING-E2E",
+    "Guest name: Synthetic Parser Guest",
+    "Adults: 2",
+    "Children under 12: 1",
+    "Arrival date: 02nd Feb 2031",
+    "Departure date: 05th Feb 2031",
+    "Nights: 3",
+    "Room type: 2×DLX",
+    "Room rate: 2,500,000 VND/room/night",
+    "Services: BREAKFAST x2",
+    "Total: 9,876,543 VND",
+  ].join(" | ");
+  await page.getByLabel("Booking line").fill(line);
+  await page.getByRole("button", { name: "Parse booking line", exact: true }).click();
+  await expect(page.getByTestId("booking-parse-status")).toContainText("ready for review");
+  await expect(page.getByTestId("parsed-booking-code")).toContainText("SYN-BOOKING-E2E");
+  await page.getByRole("button", { name: "Apply parsed fields for review" }).click();
+  await expect(page.getByLabel("Guest name")).toHaveValue("Synthetic Parser Guest");
+  await expect(page.getByLabel("Adults")).toHaveValue("2");
+  await expect(page.getByLabel("Children under 12")).toHaveValue("1");
+  await expect(page.getByLabel("Check-in")).toHaveValue("2031-02-02");
+  await expect(page.getByLabel("Check-out")).toHaveValue("2031-02-05");
+  await expect(page.getByLabel("Room", { exact: true })).toHaveValue("DLX");
+  await expect(page.getByLabel("Room count")).toHaveValue("2");
+  await expect(page.getByLabel("Room rate (VND, entered by staff)")).toHaveValue("2500000");
+  await expect(page.getByLabel("Confirmation number")).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Remove BREAKFAST" })).toBeVisible();
+  await page.getByRole("checkbox", { name: /Synthetic general policy/ }).check();
+  await page.getByRole("button", { name: "Generate preview" }).click();
+  await expect(page.getByLabel("Preview subject")).toHaveValue("Synthetic CFM · Synthetic Parser Guest");
+  await expect(page.getByLabel("Confirmation number")).toHaveValue("");
+  const previewText = await page.getByLabel("Preview body").inputValue();
+  expect(previewText).toContain("2 adults · 1 children under 12");
+  expect(previewText).toContain("2,500,000");
+  expect(previewText).toContain("120,000 VND / PER_PERSON · quantity 2");
+  expect(previewText).not.toContain("240,000");
+  const browserState = await page.evaluate(() => ({
+    url: window.location.href,
+    localStorage: Object.values(localStorage),
+    sessionStorage: Object.values(sessionStorage),
+  }));
+  const serializedBrowserState = JSON.stringify(browserState);
+  expect(serializedBrowserState).not.toContain("Synthetic Parser Guest");
+  expect(serializedBrowserState).not.toContain("SYN-BOOKING-E2E");
+});
 
 test("T10-01: CFM copy writes current rich and plain body plus a separate subject to the real clipboard", async ({ page }) => {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: "http://127.0.0.1:4179" });
@@ -255,6 +311,9 @@ test("T09-01/T09-02/T09-06: structured CFM input, canonical preview, manual edit
   await page.getByLabel("CFM variant").selectOption("RESORT");
   await page.getByLabel("Applicable date").fill("2031-04-01");
   await page.getByLabel("Guest name").fill("Synthetic Browser Guest");
+  await page.getByLabel("Adults").fill("2");
+  await page.getByLabel("Children under 12").fill("1");
+  await page.getByLabel("Special request").fill("Synthetic TEST-09 request");
   await page.getByLabel("Check-in").fill("2031-04-10");
   await page.getByLabel("Check-out").fill("2031-04-12");
   await page.getByLabel("Room", { exact: true }).selectOption("DLX");
@@ -265,9 +324,9 @@ test("T09-01/T09-02/T09-06: structured CFM input, canonical preview, manual edit
   await page.getByRole("checkbox", { name: /Synthetic general policy/ }).check();
   await page.getByRole("button", { name: "Generate preview" }).click();
   await expect(page.getByLabel("Preview subject")).toHaveValue("Synthetic CFM · Synthetic Browser Guest");
-  await expect(page.getByLabel("Preview body")).toHaveValue(/Synthetic Browser Guest[\s\S]*7654321[\s\S]*2/);
-  await expect(page.getByLabel("Preview body")).toHaveValue(/120000 VND \/ PER_PERSON · quantity 2/);
-  await expect(page.getByLabel("Preview body")).not.toHaveValue(/240000/);
+  await expect(page.getByLabel("Preview body")).toHaveValue(/Synthetic Browser Guest[\s\S]*2 adults · 1 children under 12[\s\S]*Synthetic TEST-09 request[\s\S]*7,654,321[\s\S]*2/);
+  await expect(page.getByLabel("Preview body")).toHaveValue(/120,000 VND \/ PER_PERSON · quantity 2/);
+  await expect(page.getByLabel("Preview body")).not.toHaveValue(/240,000/);
   await expect(page.getByTestId("cfm-revisions")).toContainText("Revision 1");
   await expect(page.getByRole("button", { name: "Copy subject" })).toBeEnabled();
   await expect(page.getByRole("button", { name: "Copy body to Outlook" })).toBeEnabled();

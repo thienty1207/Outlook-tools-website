@@ -1,9 +1,11 @@
 export * from "./auth";
 export * from "./business";
 export * from "./email";
+export * from "./settings-transfer";
 
 import { account, authLoginLimits, session, user, verification } from "./auth";
 import { emailFavoriteTopics, emailFavorites } from "./email";
+import { settingsImportBatches } from "./settings-transfer";
 import {
   aliases,
   auditEvents,
@@ -39,6 +41,7 @@ export const databaseSchema = {
   signatures,
   favorites,
   auditEvents,
+  settingsImportBatches,
   emailFavorites,
   emailFavoriteTopics,
 };

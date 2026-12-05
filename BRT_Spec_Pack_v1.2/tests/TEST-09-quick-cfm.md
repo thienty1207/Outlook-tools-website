@@ -1,7 +1,7 @@
 # TEST-09 — Quick CFM Generator và review form
 
 **Linked spec:** [SPEC-09](../specs/SPEC-09-quick-cfm.md)  
-**Status:** PARTIAL — T09-01 structured-input generation and T09-02–T09-08 passed in isolated automated suites. T09-01P one-line parser integration is deferred until SPEC-08 grammar is approved; overall SPEC-09 acceptance remains open.
+**Status:** Automated T09-01, T09-01P and T09-02–T09-08 **PASS** on isolated PostgreSQL and browser suites. Production remains unconfigured until an administrator enters approved content; SPEC-10's real Outlook paste is a separate manual acceptance gate.
 **Dependencies:** 03, 05, 06, 08
 **Test fixtures:** Synthetic business fixtures and test accounts are allowed only in isolated test environments. Database integration tests use real PostgreSQL; fixture rows are automatically cleaned. Never use real customer, personal, payment, or other sensitive data as test input. Test records must not enter production migrations/seeds, production UI, or release artifacts. Synthetic fixtures verify technical behavior; they do not certify owner approval of production business content.
 
@@ -17,7 +17,7 @@
 | ID | Level | Input / thao tác | Expected result |
 |---|---|---|---|
 | T09-01 | E2E | Nhập synthetic booking qua các trường có cấu trúc, review từng field, chọn synthetic approved-template fixture và generate | Preview chỉ hiển thị đúng fixture values; không tính room total/booking total/tax/VAT/discount/debt; ready chỉ khi field bắt buộc có dữ liệu; fixtures tự cleanup. |
-| T09-01P | E2E | Dán một booking line tổng hợp, parse, review và generate | DEFERRED tới khi SPEC-08 có grammar, delimiter và ví dụ line được owner duyệt; chưa có parser endpoint nên chưa chạy hoặc đánh PASS. |
+| T09-01P | E2E | Nhập synthetic line theo format BRT, parse, review, apply, rồi generate | Parse → review → generate dùng template/policy/catalog fixture active; booking code vẫn tách khỏi CFM confirmation number; service rate lấy từ server-side catalog; không tính total. |
 | T09-02 | INT | Tamper roomLabel, service unit rate, service revision, bank profile trong payload; gửi roomRateVnd staff-supplied hợp lệ | Reject unknown fields hoặc bỏ qua theo schema; server resolve room/service labels, service rate và revision canonical; chỉ validate/chèn roomRateVnd do staff nhập, không lấy giá phòng từ catalog. |
 | T09-03 | INT | Rate hết hạn, stay cắt 2 mức, policy thiếu context | 422 blocking; không output ready, không tự chọn/nhân/cộng rate hoặc tạo total. |
 | T09-04 | E2E | Đổi Resort sang Villa hoặc EN sang VI sau parse | Revalidate và chọn đúng template; preview cũ invalidated. |
@@ -31,7 +31,7 @@
 | ID | Status | Evidence |
 |---|---|---|
 | T09-01 | PASS — structured path | Playwright và API integration xác minh nhập booking có cấu trúc, resolve nguồn được duyệt và tạo preview. |
-| T09-01P | DEFERRED — SPEC-08 | Chưa có grammar, delimiter và ví dụ booking line được owner duyệt; parser chưa được triển khai hoặc kiểm thử. |
+| T09-01P | PASS | Playwright parse → review → apply → generate trên isolated fixtures; CFM preview dùng field staff đã review và giữ booking code riêng. Format `label: value | ...` do BRT quy định, không khẳng định là shorthand hiện tại của Reservation. |
 | T09-02 | PASS | Unit/API/PostgreSQL integration từ chối trường label/rate/revision client tự gửi; server dùng room/service labels, unit rate và revision hiện hành; room rate staff nhập được giữ nguyên, không nhân theo quantity/nights. |
 | T09-03 | PASS | PostgreSQL/API test block rate hết hạn, stay cắt hai revision, thiếu policy context và policy không áp dụng; response `ready:false`, không audit CFM thành công. |
 | T09-04 | PASS | PostgreSQL/API test resolve đủ EN/VI × RESORT/VILLA; Playwright đổi variant xác nhận preview cũ bị xóa, và chỉ hiện/giữ Manual total khi template được duyệt có khai báo field đó. |
@@ -40,9 +40,9 @@
 | T09-07 | PASS — local scope | PostgreSQL xác minh generation audit chỉ có actor/template/revision/event metadata, `changed_fields` rỗng, không có guest/booking content. Playwright xác minh guest name và preview không vào local/session storage và mất sau reload. Source review confirmed the local API has no request-body logging path; the optional error hook is not wired by the runtime entry point. Production log-retention/configuration review remains with SPEC-13. |
 | T09-08 | PASS — unconfigured property | PostgreSQL/API integration và Playwright dùng property synthetic không có approved room/service/template/policy; không có giá trị mặc định, generation bị chặn. T02-01 xác minh fresh migrated business tables rỗng. |
 
-Full-regression evidence (02/12/2026): `bun run test` chạy trên disposable loopback PostgreSQL 16 với migration/app/cleanup roles tách biệt, tất cả database integration gates được bật bắt buộc, synthetic fixtures tự cleanup và Playwright browser tests cô lập. Unit **109 passed / 497 assertions**; database/migrations **15 passed / 147 assertions**; integration **55 passed / 457 assertions**; built-server smoke **1 passed / 11 assertions**; Playwright **24 passed**, trong đó SPEC-09 có 9/9. `bun run typecheck`, `bun run lint`, `bun run build` và `git diff --check` cũng đạt. Xem [SPEC-09 execution evidence](../../docs/execution/SPEC-09-2026-12-01.md) cho lệnh và evidence chi tiết.
+Full-regression evidence (2026-12-03): fresh disposable PostgreSQL 16, migration/app/cleanup roles separated, all database integration gates required, synthetic fixtures cleaned, isolated Playwright. Unit **125 passed / 592 assertions**; database/migrations **15 passed / 147 assertions**; integration **56 passed / 580 assertions**; built-server smoke **1 passed / 11 assertions**; Playwright **34 passed**, including parser-to-generation. Total **231 passed, 0 failed**. `bun run typecheck`, `bun run lint`, `bun run build`, `bun audit`, and `git diff --check` passed. See [current SPEC-09 execution evidence](../../docs/execution/SPEC-09-2026-12-03.md).
 
-Deferred acceptance gates: SPEC-08 owns the remaining line grammar, including separators, a complete booking-line example and extra-bed/service syntax. Before parser integration, confirm whether booking code maps to CFM `confirmationNo` and how separate adult/child-under-12 counts map to the current `pax` field; keep them separate until confirmed. The user selected `Final Confirmation Templates.docx` as the new source, replacing four prior forms; SPEC-06 runtime preview comparison remains blocked until approved template rows are explicitly configured. SPEC-13 production grants, ingress, backup/restore and live operations are not claimed as PASS.
+Remaining gates outside this automated scope: Reservation must validate whether the BRT-labelled line fits its real workflow; SPEC-08 overall remains PARTIAL until a complete synthetic shorthand example and delimiter are verified. This does not block software implementation, but it affects real staff booking intake and SPEC-13 operational/release acceptance. Booking code-to-confirmation-number mapping stays separate until owner instruction; production content must be entered/approved through the admin workflow. T10-05 real Windows/Outlook paste remains the SPEC-10 manual test and is not marked PASS; SPEC-12 T12-06 and SPEC-13 T13-09 remain deferred.
 
 ### Reviewer regression closeout — 2026-12-02
 

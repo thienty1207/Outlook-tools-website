@@ -25,6 +25,14 @@ export function parseEnvironment(
       if (!raw[field]?.trim()) invalidProductionFields.push(field);
     }
 
+    let productionOriginUsesHttps = false;
+    try {
+      productionOriginUsesHttps = new URL(parsed.data.APP_ORIGIN).protocol === "https:";
+    } catch {
+      // The schema already rejects malformed origins; keep startup errors field-only.
+    }
+    if (!productionOriginUsesHttps) invalidProductionFields.push("APP_ORIGIN");
+
     if (trustedProxyAddresses.length === 0) invalidProductionFields.push("TRUSTED_PROXY_ADDRESSES");
 
     const authSecret = raw.AUTH_SECRET?.trim();
