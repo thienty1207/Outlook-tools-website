@@ -225,13 +225,15 @@ test("workspace home links directly to Email composer and Quick CFM", async ({ p
   await logIn(page, "user");
   await page.goto("/");
 
-  await expect(page.getByRole("heading", { name: "Workspace" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open Email composer" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open Quick CFM" })).toBeVisible();
-  await page.getByRole("link", { name: "Open Email composer" }).click();
+  await expect(page.getByRole("heading", { name: "Prepare a guest response", exact: true })).toBeVisible();
+  const emailWorkflow = page.getByRole("link", { name: /Compose an email/ });
+  const cfmWorkflow = page.getByRole("link", { name: /Prepare a Quick CFM/ });
+  await expect(emailWorkflow).toBeVisible();
+  await expect(cfmWorkflow).toBeVisible();
+  await emailWorkflow.click();
   await expect(page).toHaveURL("/email");
   await page.goto("/");
-  await page.getByRole("link", { name: "Open Quick CFM" }).click();
+  await cfmWorkflow.click();
   await expect(page).toHaveURL("/cfm");
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();

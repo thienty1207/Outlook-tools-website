@@ -157,9 +157,13 @@ test("T04-06: empty state, editor draft, admin approval/retirement and user visi
 });
 
 test("T04-06: Knowledge Base navigation is keyboard accessible and fits a narrow viewport", async ({ page }) => {
-  await logIn(page, "user");
+  await logIn(page, "editor");
   await page.setViewportSize({ width: 390, height: 844 });
-  const knowledgeBaseLink = page.getByRole("link", { name: "Knowledge Base", exact: true });
+  await page.goto("/");
+  const manageMenu = page.locator(".manage-nav > summary");
+  await manageMenu.focus();
+  await page.keyboard.press("Enter");
+  const knowledgeBaseLink = page.getByRole("link", { name: /^Knowledge Base/ });
   await knowledgeBaseLink.focus();
   await expect(knowledgeBaseLink).toBeFocused();
   await page.keyboard.press("Enter");

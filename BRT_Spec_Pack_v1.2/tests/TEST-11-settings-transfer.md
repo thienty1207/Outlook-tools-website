@@ -40,6 +40,10 @@ Execution: `bun test tests/unit/settings-transfer.test.ts` — 5 passed / 15 ass
 
 **Downstream note:** Round-tripping room/service aliases does not close SPEC-08 Reservation shorthand compatibility. T10-05 remains outside this test and is not satisfied by Settings E2E.
 
+## Independent regression recheck — 2026-12-05
+
+`bun run test` on a fresh isolated PostgreSQL 16 database passed **140 unit, 17 migration/database, 66 PostgreSQL/API integration, 1 built-server smoke, and 36 Playwright tests (260 total, 0 failed)** with `BRT_REQUIRE_SETTINGS_TRANSFER_TEST_DB=1`. All 9 TEST-11 PostgreSQL/API cases and Settings E2E passed. All 21 business/auth/audit tables contained 0 rows after fixture cleanup. Typecheck, lint, build, Compose config, Docker runtime-content check and diff check passed. The current one-low finding from `bun audit` is documented under TEST-12/SPEC-12; it does not change TEST-11's transfer behavior result.
+
 ## Gate và evidence
 - Case automated phải assert kết quả, status, side effects, DB/state khi liên quan; test lỗi không chỉ happy path.
 - Khi implement, ghi theo từng ID: PASS / FAIL / BLOCKED / NOT RUN, command, môi trường, evidence và nguyên nhân. Không suy diễn PASS từ code review.

@@ -69,7 +69,7 @@ test("T11 Settings: preferences are non-PII and admin transfer UI validates, exp
   expect(JSON.parse(saved ?? "null")).toEqual({ version: 1, propertyId, locale: "en" });
   expect(saved).not.toContain(editor.email);
   await page.goto("/knowledge-base");
-  await expect(page.getByLabel("Property")).toHaveValue(propertyId);
+  await expect(page.getByLabel("Property", { exact: true })).toHaveValue(propertyId);
   await expect(page.getByLabel("Locale", { exact: true })).toHaveValue("en");
 
   await logOut(page);

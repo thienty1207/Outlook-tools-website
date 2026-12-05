@@ -1,7 +1,7 @@
 # TEST-10 — Giao diện nghiệp vụ và clipboard Outlook
 
 **Linked spec:** [SPEC-10](../specs/SPEC-10-workspace-clipboard.md)  
-**Status:** PARTIAL — automated T10-01–04/T10-06 PASS; T10-05 real Outlook paste is NOT RUN, so SPEC-10 is not fully accepted.
+**Status:** PARTIAL — automated T10-01–04/T10-06 PASS; supplementary Outlook Web paste on Linux PASS; required T10-05 Windows Outlook paste remains NOT RUN, so SPEC-10 is not fully accepted.
 
 **Dependencies:** 06, 07, 09
 **Test fixtures:** Synthetic business fixtures and test accounts are allowed only in isolated test environments. Database integration tests use real PostgreSQL; fixture rows are automatically cleaned. Never use real customer, personal, payment, or other sensitive data as test input. Test records must not enter production migrations/seeds, production UI, or release artifacts. Synthetic fixtures verify technical behavior; they do not certify owner approval of production business content.
@@ -29,7 +29,9 @@
 - Khi implement, ghi theo từng ID: PASS / FAIL / BLOCKED / NOT RUN, command, môi trường, evidence và nguyên nhân. Không suy diễn PASS từ code review.
 - Case MANUAL/OPS/PERF chưa có server/Outlook/approval vẫn BLOCKED hoặc NOT RUN; liệt kê trong release report. Chỉ mark SPEC done khi automated pass và manual gate cần thiết được xử lý đúng phase.
 
-**Downstream impact:** T10-05 is still NOT RUN. T12-06 clipboard-related acceptance and SPEC-13 production release T13-09 remain DEFERRED; the local Chromium clipboard results above are not Outlook evidence.
+**Supplementary Outlook Web/Linux check (2026-12-05):** PASS for Outlook Web only. The required Windows Outlook T10-05 gate remains NOT RUN; see [execution evidence](../../docs/execution/SPEC-10-2026-12-05-outlook-web-linux.md). This supplementary check does not close SPEC-10 or downstream release gates.
+
+**Downstream impact:** Windows T10-05 is still NOT RUN. T12-06 clipboard-related acceptance and SPEC-13 production release T13-09 remain DEFERRED until the required Outlook/client and owner/proxy/backup gates are complete.
 
 ## Kết quả chạy 02/12/2026
 

@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createApp } from "../src/app";
 import type { Identity } from "../src/auth";
 
@@ -29,10 +32,12 @@ describe("API Origin guard", () => {
 });
 
 describe("response privacy and browser security headers", () => {
-  const app = createApp({ checkDatabase: async () => undefined, appOrigin: trustedOrigin });
-
   test("applies no-referrer, CSP, frame denial, and no-store on API errors and the static shell", async () => {
-    const apiError = await app.request("/api/unknown");
+    const staticRoot = await mkdtemp(join(tmpdir(), "brt-security-shell-"));
+    try {
+      await writeFile(join(staticRoot, "index.html"), "<!doctype html><html><body>Isolated test shell</body></html>");
+      const app = createApp({ checkDatabase: async () => undefined, appOrigin: trustedOrigin, staticRoot });
+      const apiError = await app.request("/api/unknown");
     expect(apiError.headers.get("referrer-policy")).toBe("no-referrer");
     expect(apiError.headers.get("x-frame-options")).toBe("DENY");
     expect(apiError.headers.get("x-content-type-options")).toBe("nosniff");
@@ -42,12 +47,15 @@ describe("response privacy and browser security headers", () => {
     expect(apiCsp).toContain("frame-ancestors 'none'");
     expect(apiCsp).not.toContain("unsafe-eval");
 
-    const shell = await app.request("/cfm", { headers: { accept: "text/html" } });
-    expect(shell.status).toBe(200);
-    expect(shell.headers.get("cache-control")).toBe("no-store");
-    expect(shell.headers.get("referrer-policy")).toBe("no-referrer");
-    expect(shell.headers.get("x-frame-options")).toBe("DENY");
-    expect(shell.headers.get("content-security-policy")).toBe(apiError.headers.get("content-security-policy"));
+      const shell = await app.request("/cfm", { headers: { accept: "text/html" } });
+      expect(shell.status).toBe(200);
+      expect(shell.headers.get("cache-control")).toBe("no-store");
+      expect(shell.headers.get("referrer-policy")).toBe("no-referrer");
+      expect(shell.headers.get("x-frame-options")).toBe("DENY");
+      expect(shell.headers.get("content-security-policy")).toBe(apiError.headers.get("content-security-policy"));
+    } finally {
+      await rm(staticRoot, { recursive: true, force: true });
+    }
   });
 
   test("sends HSTS only for production configured with an HTTPS app origin", async () => {

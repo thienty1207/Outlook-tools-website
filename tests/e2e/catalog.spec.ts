@@ -85,7 +85,7 @@ test("T05-06/T05-07: catalog workflow, deactivation and complete rate history", 
   await logOut(page);
 
   await logIn(page, "admin");
-  await expect(page.getByRole("link", { name: "Catalog", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Catalog\b/ })).toBeVisible();
   await expect(page.getByRole("link", { name: "User management" })).toBeVisible();
   await page.getByLabel("Property", { exact: true }).selectOption({ label: propertyCode });
   await expect(page.getByTestId("catalog-room-empty")).toContainText("No room types have been configured");
@@ -178,8 +178,15 @@ test("T05-06/T05-07: catalog workflow, deactivation and complete rate history", 
   await page.getByRole("button", { name: "Check approved rates" }).click();
   await expect(page.getByText("Synthetic phòng thử nghiệm")).toBeVisible();
 
+  await logOut(page);
+  await logIn(page, "editor");
   await page.setViewportSize({ width: 390, height: 844 });
-  const catalogLink = page.getByRole("link", { name: "Catalog", exact: true });
+  await page.goto("/");
+  const manageMenu = page.locator(".manage-nav > summary");
+  await manageMenu.focus();
+  await page.keyboard.press("Enter");
+  const catalogLink = page.getByRole("link", { name: /^Catalog\b/ });
+  await expect(catalogLink).toBeVisible();
   await catalogLink.focus();
   await expect(catalogLink).toBeFocused();
   await page.keyboard.press("Enter");

@@ -44,6 +44,16 @@ Local evidence: `bun test tests/unit/deployment-artifacts.test.ts` — 5 passed 
 
 **Deferred upstream gates:** SPEC-08 Reservation shorthand/delimiter remains unverified and affects real booking operation. SPEC-10 T10-05 remains NOT RUN and affects T12-06/T13-09 clipboard and release acceptance. Local browser, Compose and image checks do not close either gate.
 
+## Independent regression/artifact recheck — 2026-12-05
+
+**Follow-up:** A disposable PostgreSQL 16 instance passed a synthetic two-row `pg_dump -Fc`/`pg_restore` smoke check (count 2, revision sum 10). A separate temporary Restic repository backed up and restored a synthetic file successfully. Both environments were removed. T13-05 remains NOT RUN for the complete BRT database backup/restore and approved destination/RTO gate.
+
+- On a new isolated PostgreSQL 16 database, the complete local suite passed **260 tests, 0 failures**: 140 unit, 17 database/migration, 66 PostgreSQL/API integration, 1 built-server HTTP smoke, and 36 Playwright tests. All 21 business/auth/audit tables were empty after fixture cleanup.
+- `docker compose config --quiet` passed with only temporary synthetic secret files plus reserved `.invalid` origin/loopback proxy values. The fresh production image passed non-root and release-content checks; test sources/specs/Playwright/lockfile are excluded and the runtime image contains no `minimatch` package. No service was started or deployed.
+- Typecheck, lint, build and diff check passed. `bun audit` has one low development-only minimatch alert; see TEST-12/SPEC-12. The fix has not been applied in this verification-only task.
+- The published baseline's GitHub Actions run was checked and failed because a unit security test expected a pre-built web `dist` directory. The test now uses an isolated temporary static shell and passes in the local full suite, but the correction is not pushed and remote CI has not rerun; T13-06 remains PARTIAL.
+- Live host restart/outage, public HTTPS/proxy/port probes, tunnel/4G, backup/restore, 5-user/100-request performance, reboot, owner approval and production release remain NOT RUN/BLOCKED. SPEC-13 remains PARTIAL.
+
 ## Gate và evidence
 - Case automated phải assert kết quả, status, side effects, DB/state khi liên quan; test lỗi không chỉ happy path.
 - Khi implement, ghi theo từng ID: PASS / FAIL / BLOCKED / NOT RUN, command, môi trường, evidence và nguyên nhân. Không suy diễn PASS từ code review.

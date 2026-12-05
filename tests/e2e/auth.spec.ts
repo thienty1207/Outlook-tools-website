@@ -34,9 +34,9 @@ test("user login, protected-route guard, role navigation and logout", async ({ p
   await expect(page).toHaveURL(/\/login\?next=/);
   await logIn(page, user);
   await expect(page).toHaveURL("/");
-  await expect(page.getByRole("heading", { name: "Workspace", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open Email composer" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open Quick CFM" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Prepare a guest response", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Compose an email/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Prepare a Quick CFM/ })).toBeVisible();
   await expect(page.getByRole("link", { name: "User management" })).toHaveCount(0);
   await page.getByRole("button", { name: "Log out" }).click();
   await expect(page).toHaveURL("/login");

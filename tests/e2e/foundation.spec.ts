@@ -73,7 +73,7 @@ test("protects workspace routes and keeps the sign-in page keyboard accessible",
   expect(pageErrors).toEqual([]);
 });
 
-test("keeps the split pane side by side on desktop and stacked on narrow screens", async ({ page }) => {
+test("keeps the client workflow cards side by side on desktop and stacked on narrow screens", async ({ page }) => {
   const user = identityFixtures?.users.find((candidate) => candidate.role === "user");
   if (!user || !identityFixtures) throw new Error("Synthetic workspace test account was not provisioned.");
   await page.goto("/");
@@ -82,23 +82,24 @@ test("keeps the split pane side by side on desktop and stacked on narrow screens
   await page.getByLabel("Password").fill(identityFixtures.password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL("/");
-  const draft = page.getByRole("region", { name: "Draft details" });
-  const preview = page.getByRole("region", { name: "Email preview" });
+  const workflow = page.getByRole("region", { name: "Start a correspondence workflow" });
+  const cards = workflow.getByRole("link");
+  await expect(cards).toHaveCount(2);
 
-  const desktopDraft = await draft.boundingBox();
-  const desktopPreview = await preview.boundingBox();
-  expect(desktopDraft).not.toBeNull();
-  expect(desktopPreview).not.toBeNull();
-  if (!desktopDraft || !desktopPreview) return;
-  expect(desktopPreview.x).toBeGreaterThan(desktopDraft.x);
+  const desktopEmail = await cards.nth(0).boundingBox();
+  const desktopCfm = await cards.nth(1).boundingBox();
+  expect(desktopEmail).not.toBeNull();
+  expect(desktopCfm).not.toBeNull();
+  if (!desktopEmail || !desktopCfm) return;
+  expect(desktopCfm.x).toBeGreaterThan(desktopEmail.x);
 
   await page.setViewportSize({ width: 390, height: 844 });
-  const mobileDraft = await draft.boundingBox();
-  const mobilePreview = await preview.boundingBox();
-  expect(mobileDraft).not.toBeNull();
-  expect(mobilePreview).not.toBeNull();
-  if (!mobileDraft || !mobilePreview) return;
-  expect(mobilePreview.y).toBeGreaterThan(mobileDraft.y);
+  const mobileEmail = await cards.nth(0).boundingBox();
+  const mobileCfm = await cards.nth(1).boundingBox();
+  expect(mobileEmail).not.toBeNull();
+  expect(mobileCfm).not.toBeNull();
+  if (!mobileEmail || !mobileCfm) return;
+  expect(mobileCfm.y).toBeGreaterThan(mobileEmail.y);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 

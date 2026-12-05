@@ -39,6 +39,15 @@ Commands and results: full isolated `bun run test` — 139 unit, 17 database/mig
 
 **Upstream dependency:** SPEC-08 Reservation shorthand is still unverified. These checks use documented BRT formats and synthetic test data, so they do not validate real Reservation input or authorize production data processing.
 
+## Independent regression recheck — 2026-12-05
+
+**Follow-up:** `minimatch` upgraded 11.0.9 → 11.0.10 in the local lockfile. `bun audit` reports no vulnerabilities in 296 packages; lint and typecheck pass. Full Git-history secret scan and production gates remain open, so T12-05 and SPEC-12 remain PARTIAL.
+
+- Full isolated suite: **260 passed, 0 failed** (140 unit, 17 database/migration, 66 PostgreSQL/API integration, 1 built-server HTTP smoke, 36 Playwright). The focused API security test passed **12/12**. The static-shell unit assertion now uses a temporary isolated static root, so it passes from a clean checkout without a pre-built `apps/web/dist`.
+- `bun run typecheck`, `bun run lint`, `bun run build`, Docker artifact/runtime checks, Compose syntax validation, and `git diff --check` passed. Post-run check confirmed all 21 business/auth/audit tables empty.
+- `bun audit` found one low-severity development dependency alert: [GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w), resolved `minimatch@11.0.9`, patched upstream at `11.0.10`. It is transitive from root development lint/typecheck tools and is absent from the production image. `bun.lock` was not changed during this verification-only request; T12-05 remains PARTIAL pending remediation and a full Git-history secret scan.
+- `gitleaks` and `trufflehog` are unavailable in this environment. No production origin/log/TLS review was performed. T12-06 remains DEFERRED for T10-05 plus owner/proxy/backup review; TEST-12 remains PARTIAL.
+
 ## Gate và evidence
 - Case automated phải assert kết quả, status, side effects, DB/state khi liên quan; test lỗi không chỉ happy path.
 - Khi implement, ghi theo từng ID: PASS / FAIL / BLOCKED / NOT RUN, command, môi trường, evidence và nguyên nhân. Không suy diễn PASS từ code review.

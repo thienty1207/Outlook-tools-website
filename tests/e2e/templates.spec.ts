@@ -69,7 +69,7 @@ async function logOut(page: import("@playwright/test").Page) {
 test("T06-01/T06-02/T06-03/T06-04/T06-06: protected Templates UI, admin setup, safe render and owner signature", async ({ page }) => {
   await logIn(page, "user");
   await expect(page.getByRole("heading", { name: "Templates", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Templates", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Templates/ })).toHaveCount(0);
   await expect(page.getByTestId("template-unconfigured")).toContainText("No approved template is configured");
   await expect(page.getByRole("heading", { name: "Template revisions" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "User management" })).toHaveCount(0);
@@ -128,8 +128,8 @@ test("T06-01/T06-02/T06-03/T06-04/T06-06: protected Templates UI, admin setup, s
   await logIn(page, "user");
   await page.goto("/admin/users");
   await expect(page).toHaveURL("/");
-  await expect(page.getByRole("heading", { name: "Workspace", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open Email composer" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open Quick CFM" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Prepare a guest response", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Compose an email/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Prepare a Quick CFM/ })).toBeVisible();
   await logOut(page);
 });
