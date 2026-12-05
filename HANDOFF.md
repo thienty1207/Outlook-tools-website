@@ -35,7 +35,7 @@ Run on 2026-12-04 with an isolated loopback PostgreSQL 16.16 test container and 
 - After tests, all 21 checked business/auth/audit tables were empty. The temporary test container, credentials, and generated test summary were removed.
 - A code review found the excess DELETE grants; the grant utility and regression test were corrected, and the reviewer confirmed the reported issue was resolved.
 
-Execution details: [SPEC-11](SPEC-11-2026-12-04.md), [SPEC-12](SPEC-12-2026-12-04.md), [SPEC-13](SPEC-13-2026-12-04.md), [TEST-02](../../BRT_Spec_Pack_v1.2/tests/TEST-02-database.md), [TEST-08](../../BRT_Spec_Pack_v1.2/tests/TEST-08-booking-parser.md), and [TEST-10](../../BRT_Spec_Pack_v1.2/tests/TEST-10-workspace-clipboard.md).
+Execution details: [SPEC-11](docs/execution/SPEC-11-2026-12-04.md), [SPEC-12](docs/execution/SPEC-12-2026-12-04.md), [SPEC-13](docs/execution/SPEC-13-2026-12-04.md), [TEST-02](BRT_Spec_Pack_v1.2/tests/TEST-02-database.md), [TEST-08](BRT_Spec_Pack_v1.2/tests/TEST-08-booking-parser.md), and [TEST-10](BRT_Spec_Pack_v1.2/tests/TEST-10-workspace-clipboard.md).
 
 ## Continue from here
 
