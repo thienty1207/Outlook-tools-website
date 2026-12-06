@@ -1,14 +1,12 @@
-# BRT project handoff — 2026-12-05
+# BRT project handoff — 2026-12-06
 
 This report is the handoff entry point for continuing BRT on another machine or with another AI. Read it together with the linked SPEC/TEST documents and the latest branch source.
 
 ## GitHub and checkout
 
 - Repository: `thienty1207/Outlook-tools-website`.
-- Handoff branch: `codex/spec09-quick-cfm`. Checkout this branch to get the current source and this report.
-- Self-check checkout on 2026-12-05: HEAD `cfe76480f27f616020865283ba354a1e87745c13`, same commit as `origin/main`. This was the baseline before the follow-up changes recorded below.
-- The source baseline before this handoff was `1840bb7716f148e4ecf13628af8dd0e7a94f1abd`; later local implementation and evidence were built on that branch.
-- `main` is the publication branch; verify its latest commit and CI status when resuming.
+- Work branch: `codex/spec09-quick-cfm`, based on `origin/main` at `47c888bc333b90a6281c6eaebc8afbe7a75b885c` before the 2026-12-06 UI and handoff update. The UI and handoff changes in this checkout are being published to `main`; on another machine, fetch and use the latest `origin/main`, then verify its commit before testing.
+- `main` is the publication branch. The last verified CI run before today's changes was successful for `47c888bc333b90a6281c6eaebc8afbe7a75b885c` (GitHub Actions run `47534068406`); check CI again for the new commit.
 - `node_modules` and other installed dependencies are excluded. No production/test credentials are included.
 - Five untracked template documents exist in a separate local checkout under `BRT_Spec_Pack_v1.2/wordBWPtemplates/`; they are not part of this code publication. Treat them as private business source and do not add them to Git or release artifacts without explicit owner classification and approval.
 
@@ -26,13 +24,64 @@ This report is the handoff entry point for continuing BRT on another machine or 
 - Evidence on 2026-12-05: booking parser unit suite **18 passed, 0 failed**; `bun run typecheck` passed with 0 Svelte errors/warnings; `bun run lint`, `bun run build`, and `git diff --check` passed. The local role=user workspace was opened after sign-in. Its isolated PostgreSQL 16 tmpfs database had **0 business records**. This is targeted evidence, not a full regression run.
 - A temporary role=user preview account exists only in the disposable `brt-client-review-db` container. It is not in Git or production. The supplied `ty@123` identifier was not a valid email and `123` was below the password minimum, so the local preview uses a synthetic login; the credential is in the task chat, never add it to project files. Stop the local dev process and container after review; `--rm` plus tmpfs removes its database.
 
+## UI refresh and Windows handoff — 2026-12-06
+
+- Applied the Taste Skill visual direction across the existing Svelte frontend: quieter neutral surfaces, consistent blue accent, restrained borders, clearer form controls, reduced empty-state height, and preserved light/dark styling. The client home still leads with Email and Quick CFM. Changes are visual only; business behavior, approved-data rules, 42 functions, and the tech stack are unchanged.
+- Evidence from the Linux checkout on 2026-12-05/06: visually opened Workspace, Email, Quick CFM, Knowledge Base, Catalog, Templates, and Settings. `bun run typecheck`, `bun run lint`, `bun run build`, and `git diff --check` passed. E2E was not rerun for this styling pass. Production/business data remained empty; empty/unconfigured states were visible.
+- **Next operator is on Windows:** complete the real Windows Outlook gate T10-05 described below. Do not count the Linux Outlook Web check as Windows acceptance.
+
+### Windows Outlook Desktop smoke test (next task)
+
+Use this checklist on the owner's Windows machine after pulling the latest `main`:
+
+1. Confirm Bun `1.4.5`, PostgreSQL `16`, and the Outlook Desktop client the owner actually uses. Record Windows build, Outlook edition (classic or new), Outlook version/build, browser version, and BRT commit. If PostgreSQL is absent, install PostgreSQL 16 with the official Windows installer. If Docker Desktop is already working, a loopback-only disposable PostgreSQL 16 container with a temporary storage mount is also acceptable. Keep PostgreSQL bound to `127.0.0.1`; do not expose it to the LAN or connect to a shared/production database.
+2. Create one disposable database named `brt_windows_outlook_test` and separate PostgreSQL roles: a migration/fixture role (with `CREATEDB` for temporary databases made by the tests), a least-privilege application role, and the local `postgres` administrator for test cleanup. Grant the app role `CONNECT` to the test database; `tests/e2e/prepare-test-db.ts` grants the application table privileges. The app and migration URLs must use different roles on the same loopback `_test` database. The cleanup URL must use the local `postgres` role and connect to the `postgres` database. Use generated local-only URL-safe passwords.
+
+   Example SQL to run as the local PostgreSQL administrator (replace the two password placeholders with freshly generated local-only values):
+
+   ```sql
+   CREATE ROLE brt_test_migrator LOGIN CREATEDB PASSWORD '<local-migrator-password>';
+   CREATE ROLE brt_test_app LOGIN PASSWORD '<local-app-password>';
+   CREATE DATABASE brt_windows_outlook_test OWNER brt_test_migrator;
+   GRANT CONNECT ON DATABASE brt_windows_outlook_test TO brt_test_app;
+   ```
+3. In a PowerShell session, set these process-only variables. Do not put test credentials in Git or a shared `.env`:
+
+   ```powershell
+   $env:BRT_TEST_DATABASE_URL = "postgres://brt_test_migrator:<local-password>@127.0.0.1:5432/brt_windows_outlook_test"
+   $env:BRT_TEST_APP_DATABASE_URL = "postgres://brt_test_app:<local-password>@127.0.0.1:5432/brt_windows_outlook_test"
+   $env:BRT_TEST_CLEANUP_DATABASE_URL = "postgres://postgres:<local-admin-password>@127.0.0.1:5432/postgres"
+   $env:BRT_TEST_AUTH_SECRET = "<fresh random secret, at least 32 characters>"
+   $env:BRT_REQUIRE_SETTINGS_TRANSFER_TEST_DB = "1"
+   ```
+
+4. From the repository root, run `bun install --frozen-lockfile`. If Playwright Chromium is not installed, run `bunx --bun playwright install chromium`. Run `bun run test` only with the three local URLs above. This runs unit, PostgreSQL migration, API integration, built-server, and browser tests. Capture the command summary and confirm teardown/cleanup succeeds; never mark a skipped database-dependent case as PASS.
+5. For the manual Outlook paste, use the same disposable `_test` database as the local BRT app. In PowerShell, set the app variables and provision the one-time test admin, then start BRT:
+
+   ```powershell
+   $env:APP_ENV = "development"
+   $env:APP_ORIGIN = "http://127.0.0.1:5173"
+   $env:HOST = "127.0.0.1"
+   $env:PORT = "3000"
+   $env:DATABASE_URL = $env:BRT_TEST_APP_DATABASE_URL
+   $env:AUTH_SECRET = $env:BRT_TEST_AUTH_SECRET
+   bun run auth:provision-initial-admin
+   bun run dev
+   ```
+
+   Sign in at `http://127.0.0.1:5173` with the synthetic admin just created.
+6. Configure only clearly labeled synthetic test property, room/service/rate, policy, CFM template, and signature records inside this disposable test database. The parser input format is documented in SPEC-08 and `tests/fixtures/spec08-booking-samples.ts`; do not claim support for unverified Reservation shorthand. Do not copy the private Word templates or any customer, payment, or sensitive real data into the fixture. These values exist solely to make a test preview and must never be committed or used in production.
+7. In the browser, generate a Quick CFM that visibly contains a table, Vietnamese diacritics, policy text, and the synthetic signature. Click **Copy body to Outlook**; copy the subject separately. Paste into a new, unsent message in the installed Outlook Desktop app. Check table rows/columns, Vietnamese text, line breaks/policy text, signature, and whether Outlook pasted HTML or plain text. Do not send the message. Record the client/build, browser, paste mode, observed result, and any formatting differences. Discard the unsent draft after checking.
+8. Write the evidence to `docs/execution/SPEC-10-2026-12-06-windows-outlook.md`; update T10-05 in `BRT_Spec_Pack_v1.2/tests/TEST-10-workspace-clipboard.md` and this handoff with the actual result. Mark T10-05 PASS only if the specified Outlook Desktop paste was observed and recorded; otherwise record FAIL/BLOCKED/NOT RUN with the reason. Leave SPEC-10 partial on failure or if unrun, and leave dependent T12-06/T13-09 deferred until their separate gates pass.
+9. Cleanup: discard the draft, stop the local BRT processes, close PostgreSQL connections, drop only `brt_windows_outlook_test`, and remove the temporary roles only if this run created them. If a disposable container was used, stop and remove it and its temporary storage. Verify the test database is gone, and remove temporary credentials from the PowerShell session. Preserve the sanitized test summary/evidence, not screenshots or traces containing passwords or personal data.
+
 ## Current SPEC status
 
 - **SPEC-08 — PARTIAL.** Automated parser tests pass for BRT's labelled `|` format. Reservation shorthand and its delimiter have not been validated. SPEC-11 alias transfer does not verify Reservation input compatibility; real booking operation/release checks remain deferred.
 - **SPEC-10 — PARTIAL.** A supplementary Outlook Web paste check on Linux passed on 2026-12-05 (see `docs/execution/SPEC-10-2026-12-05-outlook-web-linux.md`): the copied subject and CFM body rendered with the table, Vietnamese accents and signature. T10-05 against the target Windows Outlook client remains NOT RUN; this does not close the gate.
 - **SPEC-11 — automated technical scope PASS.** T11-01–T11-06 and Settings E2E pass on the 2026-12-05 full regression. Production business configuration stays owner-controlled.
 - **SPEC-12 — PARTIAL.** Local hardening passes, and the current dependency audit passes after the minimatch update. Production-origin/log review, full history secret scan and T12-06 remain open; T12-06 depends on T10-05 and owner/proxy/backup review.
-- **SPEC-13 — PARTIAL/BLOCKED.** Local Docker/Compose/image-content and regression checks pass. GitHub CI for the published baseline is still red; its test-order defect is fixed in this source; a successful remote rerun remains to be verified. No live host, proxy, public route, tunnel, backup/restore, performance, or owner-release sign-off was exercised. T13-09 remains blocked; T12-06/T13-09 are affected by the SPEC-10 Outlook gate.
+- **SPEC-13 — PARTIAL/BLOCKED.** Local Docker/Compose/image-content and regression checks pass. The test-order fix is published; GitHub Actions run `47534068406` passed for commit `47c888b` on `main` before today's UI/handoff change. Check the new commit's CI. No live host, proxy, public route, tunnel, backup/restore, performance, or owner-release sign-off was exercised. T13-09 remains blocked; T12-06/T13-09 are affected by the SPEC-10 Outlook gate.
 
 ## Latest verified execution
 
@@ -59,7 +108,7 @@ Execution details: [SPEC-11](docs/execution/SPEC-11-2026-12-04.md), [SPEC-12](do
 ## Continue from here
 
 1. Keep SPEC-08 and SPEC-10 marked partial until their actual acceptance gates are run.
-2. Obtain a complete synthetic Reservation example and delimiter decision, then execute the SPEC-08 compatibility gate.
-3. Run T10-05 on the intended Windows/Outlook client and record client/version, paste mode, table/formatting/signature results.
+2. Run the Windows Outlook Desktop smoke-test checklist above for T10-05; record client/version, paste mode, table/formatting/signature results, and cleanup evidence.
+3. Separately obtain a complete synthetic Reservation example and delimiter decision, then execute the SPEC-08 compatibility gate.
 4. Complete SPEC-12/13 live gates only in the owner-approved host/network/backup environment. Do not invent business data to get past missing approvals.
 5. For local regression, configure the required `BRT_TEST_DATABASE_URL`, `BRT_TEST_APP_DATABASE_URL`, `BRT_TEST_CLEANUP_DATABASE_URL`, and test-only auth secret for an isolated loopback `_test` database; set `BRT_REQUIRE_SETTINGS_TRANSFER_TEST_DB=1` so TEST-11 cannot silently skip. Do not reuse production credentials.

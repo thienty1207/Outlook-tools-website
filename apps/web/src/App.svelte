@@ -505,16 +505,12 @@
       <main id="workspace" class="main-content client-home">
         <div class="page-heading">
           <div>
-            <p class="eyebrow">Staff reservation workspace</p>
+            <p class="eyebrow">Reservation correspondence</p>
             <h1>Prepare a guest response</h1>
-            <p class="page-description">Choose the correspondence you need. Review the booking and approved property details before copying it to Outlook.</p>
+            <p class="page-description">Choose a task to start. Review the details before copying your message to Outlook.</p>
           </div>
         </div>
         {#if logoutError}<p class="form-error" role="alert">{logoutError}</p>{/if}
-        <section class="client-home-intro" aria-label="How to use the workspace">
-          <span class="client-home-intro-icon" aria-hidden="true"><Mail size={18} /></span>
-          <div><h2>Work on one booking at a time</h2><p>BRT prepares correspondence for staff. It does not create reservations or keep guest booking history.</p></div>
-        </section>
         <section class="client-workflow-grid" aria-label="Start a correspondence workflow">
           <a class="client-workflow-card" href="/email">
             <span class="client-workflow-icon" aria-hidden="true"><Mail size={20} /></span>
@@ -527,7 +523,7 @@
             <span class="client-workflow-action">Start CFM <ArrowRight size={16} aria-hidden="true" /></span>
           </a>
         </section>
-        <p class="client-home-note">Only configured and approved property information is available. Missing setup is shown before a draft can be prepared.</p>
+        <p class="client-home-note">Use approved property information and review each message before sending.</p>
       </main>
     {/if}
     <footer class="app-footer"><span>BRT</span><span>Internal correspondence workspace</span></footer>
