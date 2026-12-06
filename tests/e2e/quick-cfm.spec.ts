@@ -13,6 +13,10 @@ const policyTopicId = crypto.randomUUID();
 const propertyCode = `QCFM-E2E-${crypto.randomUUID().replaceAll("-", "").slice(0, 8).toUpperCase()}`;
 const emptyPropertyCode = `QCFM-EMPTY-${crypto.randomUUID().replaceAll("-", "").slice(0, 8).toUpperCase()}`;
 
+function normalizeLineEndings(value: string): string {
+  return value.replace(/\r\n?/g, "\n");
+}
+
 test.beforeAll(async () => {
   identities = await createBrowserIdentityFixtures(["user"]);
   const databaseUrl = Bun.env.BRT_TEST_DATABASE_URL;
@@ -197,7 +201,8 @@ test("T10-01: CFM copy writes current rich and plain body plus a separate subjec
       text: await (await item.getType("text/plain")).text(),
     };
   });
-  await expect(page.getByLabel("Preview body")).toHaveValue(bodyClipboard.text);
+  const previewText = await page.getByLabel("Preview body").inputValue();
+  expect(normalizeLineEndings(bodyClipboard.text)).toBe(normalizeLineEndings(previewText));
   expect(bodyClipboard.html).toContain("<table>");
   expect(bodyClipboard.html).toContain("Phòng tổng hợp");
   expect(bodyClipboard.html).toContain("Bữa sáng");

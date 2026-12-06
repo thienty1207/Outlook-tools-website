@@ -1,7 +1,7 @@
 # TEST-10 — Giao diện nghiệp vụ và clipboard Outlook
 
 **Linked spec:** [SPEC-10](../specs/SPEC-10-workspace-clipboard.md)  
-**Status:** PARTIAL — automated T10-01–04/T10-06 PASS; supplementary Outlook Web paste on Linux PASS; required T10-05 Windows Outlook paste remains NOT RUN, so SPEC-10 is not fully accepted.
+**Status:** PASS — T10-01–06 checks pass, including the Windows New Outlook paste. The draft is absent; the app, browser, and PostgreSQL 16 server are stopped; session credentials are cleared; and the exact temporary PostgreSQL test-artifact paths were verified absent after cleanup. See [Windows execution evidence](../../docs/execution/SPEC-10-2026-12-06-windows-outlook.md).
 
 **Dependencies:** 06, 07, 09
 **Test fixtures:** Synthetic business fixtures and test accounts are allowed only in isolated test environments. Database integration tests use real PostgreSQL; fixture rows are automatically cleaned. Never use real customer, personal, payment, or other sensitive data as test input. Test records must not enter production migrations/seeds, production UI, or release artifacts. Synthetic fixtures verify technical behavior; they do not certify owner approval of production business content.
@@ -29,19 +29,19 @@
 - Khi implement, ghi theo từng ID: PASS / FAIL / BLOCKED / NOT RUN, command, môi trường, evidence và nguyên nhân. Không suy diễn PASS từ code review.
 - Case MANUAL/OPS/PERF chưa có server/Outlook/approval vẫn BLOCKED hoặc NOT RUN; liệt kê trong release report. Chỉ mark SPEC done khi automated pass và manual gate cần thiết được xử lý đúng phase.
 
-**Supplementary Outlook Web/Linux check (2026-12-05):** PASS for Outlook Web only. The required Windows Outlook T10-05 gate remains NOT RUN; see [execution evidence](../../docs/execution/SPEC-10-2026-12-05-outlook-web-linux.md). This supplementary check does not close SPEC-10 or downstream release gates.
+**Supplementary Outlook Web/Linux check (2026-12-05):** PASS for Outlook Web only; see [execution evidence](../../docs/execution/SPEC-10-2026-12-05-outlook-web-linux.md). The separate Windows T10-05 gate passed on 2026-12-06; see [Windows evidence](../../docs/execution/SPEC-10-2026-12-06-windows-outlook.md).
 
-**Downstream impact:** Windows T10-05 is still NOT RUN. T12-06 clipboard-related acceptance and SPEC-13 production release T13-09 remain DEFERRED until the required Outlook/client and owner/proxy/backup gates are complete.
+**Downstream impact:** Windows T10-05 passed. T12-06 clipboard/privacy acceptance and SPEC-13 production release T13-09 remain DEFERRED until the remaining owner/proxy/backup gates are complete.
 
-## Kết quả chạy 02/12/2026
+## Kết quả chạy 02/12/2026 và Windows follow-up 06/12/2026
 
 | ID | Result | Evidence |
 |---|---|---|
-| T10-01 | PASS | Playwright dùng Clipboard API thật trên localhost: CFM và Email ghi đúng `text/html` + `text/plain`; subject được copy riêng bằng `writeText`; nội dung sửa mới nhất và tiếng Việt được giữ. Synthetic fixtures chỉ nằm trong PostgreSQL test container và được cleanup. |
+| T10-01 | PASS | Playwright dùng Clipboard API thật trên localhost: CFM và Email ghi đúng `text/html` + `text/plain`; subject được copy riêng bằng `writeText`; nội dung sửa mới nhất và tiếng Việt được giữ. Trên Windows, assertion chuẩn hóa CRLF/CR thành LF trước khi so sánh text/plain với preview. Targeted Email composer và full browser suite 36/36 pass. |
 | T10-02 | PASS | Xóa hỗ trợ `ClipboardItem` trong browser context để đi qua `writeText` thật; test Chrome permission deny cho cả hai write paths xác nhận manual-selection fallback và thông báo rõ ràng. |
 | T10-03 | PASS | CFM template fixture có required `totalAmountManual` bị thiếu làm cả nút copy subject/body disabled; đổi booking detail sau generate làm preview CFM/Email stale. Response Email được giữ lại trong test, sau khi đổi guest thì response cũ không khôi phục subject/body preview hoặc copy controls. |
 | T10-04 | PASS | Playwright xác nhận CFM layout không tràn ở 1366×768 và 390×844; Email preview đã sẵn sàng không tràn ở 390px. Dùng Tab thật từ preview body tới Copy subject rồi Copy body trên cả hai trang; property, language, date/variant scope hiển thị trên page heading. |
-| T10-05 | NOT RUN — BLOCKED | Chưa có phiên Windows/Outlook mục tiêu để paste và ghi version/client/mode. Không tuyên bố Outlook production compatibility. |
+| T10-05 | PASS | New Outlook for Windows 1.2026.1026.100 rendered the copied CFM as rich HTML: aligned table rows/columns, Vietnamese text, policy, and synthetic signature were visible. The subject matched, To was empty, and nothing was sent. The exact test draft is absent from Drafts. App and PostgreSQL test server are stopped, and temporary test files were removed and verified absent. See [Windows Outlook evidence](../../docs/execution/SPEC-10-2026-12-06-windows-outlook.md). |
 | T10-06 | PASS | Synthetic template chứa script, event handler và remote image được sanitizer phía server loại bỏ; markup do người dùng sửa được escape trong rich clipboard; browser không chạy script hoặc gửi request tới remote test URL. |
 
-Final review, full suite/tool output and fixture cleanup evidence: [SPEC-10 execution evidence](../../docs/execution/SPEC-10-2026-12-02.md). Automated PASS không đóng gate manual T10-05 trên Windows/Outlook thật.
+Full suite/tool output from the prior regression: [2026-12-02 execution evidence](../../docs/execution/SPEC-10-2026-12-02.md). Windows paste and clipboard normalization evidence: [2026-12-06 execution record](../../docs/execution/SPEC-10-2026-12-06-windows-outlook.md). T10-05 verifies New Outlook build 1.2026.1026.100 with one synthetic sample; it does not certify other Outlook clients or versions.

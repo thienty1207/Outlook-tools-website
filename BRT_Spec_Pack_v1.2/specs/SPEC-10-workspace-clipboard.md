@@ -1,6 +1,6 @@
 # SPEC-10 — Giao diện nghiệp vụ và clipboard Outlook
 
-**Project:** BRT v1.2 · **Status:** Implementation and automated tests complete; T10-05 real Outlook paste acceptance is NOT RUN, so SPEC-10 remains PARTIAL.
+**Project:** BRT v1.2 · **Status:** PASS — T10-01–06 implementation and checks pass, including T10-05 in New Outlook for Windows; Windows test cleanup is complete. See the [2026-12-06 execution record](../../docs/execution/SPEC-10-2026-12-06-windows-outlook.md).
 
 **Dependencies:** 06, 07, 09  
 **Scope:** R10, C15  
@@ -26,4 +26,4 @@
 
 ### Ảnh hưởng tới nghiệm thu downstream
 - Browser Clipboard API tests verify only Chromium behavior. They do not close Windows/Outlook paste compatibility.
-- SPEC-12 T12-06 clipboard/privacy acceptance and SPEC-13 T13-09 production release approval stay DEFERRED until T10-05 is run on the intended Outlook client and the remaining owner/proxy/backup reviews are complete.
+- SPEC-12 T12-06 clipboard/privacy acceptance and SPEC-13 T13-09 production release approval remain DEFERRED until the remaining owner/proxy/backup reviews are complete. T10-05 has passed on New Outlook for Windows and local test-artifact cleanup is complete.

@@ -13,6 +13,11 @@ const childTopicId = crypto.randomUUID();
 const arrivalRevisionId = crypto.randomUUID();
 const childRevisionId = crypto.randomUUID();
 const templateId = crypto.randomUUID();
+
+function normalizeLineEndings(value: string): string {
+  return value.replace(/\r\n?/g, "\n");
+}
+
 test.beforeAll(async () => {
   identities = await createBrowserIdentityFixtures(["user", "editor", "admin"]);
   const databaseUrl = Bun.env.BRT_TEST_DATABASE_URL;
@@ -151,7 +156,7 @@ test("T07-01/T07-02/T07-03/T07-06/T10-01/T10-03/T10-04: composer preview, Outloo
       text: await (await item.getType("text/plain")).text(),
     };
   });
-  expect(clipboardBody.text).toBe("Edited in page memory only\nSecond line with tiếng Việt");
+  expect(normalizeLineEndings(clipboardBody.text)).toBe("Edited in page memory only\nSecond line with tiếng Việt");
   expect(clipboardBody.html).toContain("<p>Edited in page memory only</p>");
   expect(clipboardBody.html).toContain("Second line with tiếng Việt");
   await page.setViewportSize({ width: 390, height: 844 });
@@ -161,7 +166,9 @@ test("T07-01/T07-02/T07-03/T07-06/T10-01/T10-03/T10-04: composer preview, Outloo
   await page.evaluate(() => Object.defineProperty(window, "ClipboardItem", { configurable: true, value: undefined }));
   await copyBody.click();
   await expect(page.getByRole("status", { name: "Clipboard status" })).toHaveText("Email body copied as plain text.");
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("Edited in page memory only\nSecond line with tiếng Việt");
+  await expect.poll(async () =>
+    normalizeLineEndings(await page.evaluate(() => navigator.clipboard.readText()))
+  ).toBe("Edited in page memory only\nSecond line with tiếng Việt");
   await page.getByRole("button", { name: "Copy subject" }).click();
   await expect(page.getByRole("status", { name: "Clipboard status" })).toHaveText("Email subject copied as plain text.");
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("Hello Synthetic UI guest");
