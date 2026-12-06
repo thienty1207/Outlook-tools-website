@@ -5,8 +5,8 @@ This report is the handoff entry point for continuing BRT on another machine or 
 ## GitHub and checkout
 
 - Repository: `thienty1207/Outlook-tools-website`.
-- Work branch: `codex/spec09-quick-cfm`, based on `origin/main` at `47c888bc333b90a6281c6eaebc8afbe7a75b885c` before the 2026-12-06 UI and handoff update. The UI and handoff changes in this checkout are being published to `main`; on another machine, fetch and use the latest `origin/main`, then verify its commit before testing.
-- `main` is the publication branch. The last verified CI run before today's changes was successful for `47c888bc333b90a6281c6eaebc8afbe7a75b885c` (GitHub Actions run `47534068406`); check CI again for the new commit.
+- Work branch: `codex/spec09-quick-cfm`, based on `origin/main` at `47c888bc333b90a6281c6eaebc8afbe7a75b885c` before the 2026-12-06 UI and handoff update. The UI and Windows checklist are published on `main` in commit `ebc262f`; on another machine, fetch and use the latest `origin/main`, then verify its commit before testing.
+- `main` is the publication branch. GitHub Actions run `47623885969` passed for `ebc262f` on 2026-12-06, including browser tests and the production image checks. Check CI again if a newer commit appears.
 - `node_modules` and other installed dependencies are excluded. No production/test credentials are included.
 - Five untracked template documents exist in a separate local checkout under `BRT_Spec_Pack_v1.2/wordBWPtemplates/`; they are not part of this code publication. Treat them as private business source and do not add them to Git or release artifacts without explicit owner classification and approval.
 
@@ -27,7 +27,7 @@ This report is the handoff entry point for continuing BRT on another machine or 
 ## UI refresh and Windows handoff — 2026-12-06
 
 - Applied the Taste Skill visual direction across the existing Svelte frontend: quieter neutral surfaces, consistent blue accent, restrained borders, clearer form controls, reduced empty-state height, and preserved light/dark styling. The client home still leads with Email and Quick CFM. Changes are visual only; business behavior, approved-data rules, 42 functions, and the tech stack are unchanged.
-- Evidence from the Linux checkout on 2026-12-05/06: visually opened Workspace, Email, Quick CFM, Knowledge Base, Catalog, Templates, and Settings. `bun run typecheck`, `bun run lint`, `bun run build`, and `git diff --check` passed. E2E was not rerun for this styling pass. Production/business data remained empty; empty/unconfigured states were visible.
+- Evidence from the Linux checkout on 2026-12-05/06: visually opened Workspace, Email, Quick CFM, Knowledge Base, Catalog, Templates, and Settings. `bun run typecheck`, `bun run lint`, `bun run build`, and `git diff --check` passed. After publication, GitHub Actions run `47623885969` also passed unit, PostgreSQL migration/integration, browser E2E, build, audit, and production-image checks. T10-05 is a separate real Windows Outlook gate and remains NOT RUN. Production/business data remained empty; empty/unconfigured states were visible.
 - **Next operator is on Windows:** complete the real Windows Outlook gate T10-05 described below. Do not count the Linux Outlook Web check as Windows acceptance.
 
 ### Windows Outlook Desktop smoke test (next task)
@@ -81,7 +81,7 @@ Use this checklist on the owner's Windows machine after pulling the latest `main
 - **SPEC-10 — PARTIAL.** A supplementary Outlook Web paste check on Linux passed on 2026-12-05 (see `docs/execution/SPEC-10-2026-12-05-outlook-web-linux.md`): the copied subject and CFM body rendered with the table, Vietnamese accents and signature. T10-05 against the target Windows Outlook client remains NOT RUN; this does not close the gate.
 - **SPEC-11 — automated technical scope PASS.** T11-01–T11-06 and Settings E2E pass on the 2026-12-05 full regression. Production business configuration stays owner-controlled.
 - **SPEC-12 — PARTIAL.** Local hardening passes, and the current dependency audit passes after the minimatch update. Production-origin/log review, full history secret scan and T12-06 remain open; T12-06 depends on T10-05 and owner/proxy/backup review.
-- **SPEC-13 — PARTIAL/BLOCKED.** Local Docker/Compose/image-content and regression checks pass. The test-order fix is published; GitHub Actions run `47534068406` passed for commit `47c888b` on `main` before today's UI/handoff change. Check the new commit's CI. No live host, proxy, public route, tunnel, backup/restore, performance, or owner-release sign-off was exercised. T13-09 remains blocked; T12-06/T13-09 are affected by the SPEC-10 Outlook gate.
+- **SPEC-13 — PARTIAL/BLOCKED.** Local Docker/Compose/image-content and regression checks pass. GitHub Actions run `47623885969` passed for commit `ebc262f`, including production-image checks. No live host, proxy, public route, tunnel, backup/restore, performance, or owner-release sign-off was exercised. T13-09 remains blocked; T12-06/T13-09 are affected by the SPEC-10 Outlook gate.
 
 ## Latest verified execution
 
